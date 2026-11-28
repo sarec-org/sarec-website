@@ -148,7 +148,7 @@ const machineOk = (r: string | null) => r === 'pass' || (r === 'skipped' && proc
 
 function noMoney(what: string, text: string) {
   const hit = moneyHit(text);
-  if (hit) throw new CrmError('bad_request', `${what}里有「${hit}」。小程序里不写钱数和收款方式，交费的事请写在活动海报上；删掉这几个字才能${what === '留言' ? '报名' : '发起'}`);
+  if (hit) throw new CrmError('bad_request', `${what}里有「${hit}」。小程序里不写费用数字、交费方式和账号，交费的事请写在活动海报上；删掉这几个字才能${what === '留言' ? '报名' : '发起'}`);
   const bad = bannedWord(text);
   if (bad) throw new CrmError('bad_request', `${what}里有不能用的字「${bad}」，请改一下`);
 }
