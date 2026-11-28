@@ -28,7 +28,7 @@ export const POST = handler(async (req: Request, { params }: { params: { id: str
   const opts = { isPublic: b.isPublic !== false, audience: b.audience === 'members' ? 'members' as const : 'all' as const };
   if (b.docId) {
     const d = await updateSlide(params.id, b.docId, { isPublic: b.isPublic, audience: b.audience });
-    return ok({ message: `已改好：${d.is_public ? '公开' : '先不公开'} · ${d.audience === 'members' ? '仅会员看完整版' : '所有人能看能下'}`, ...(await eventSlides(params.id, siteUrl(req))) });
+    return ok({ message: `已改好：${d.is_public ? '公开' : '先不公开'} · ${d.audience === 'members' ? '仅会员看完整版' : '所有人能看能下'}${d.notice ? `。${d.notice}` : ''}`, ...(await eventSlides(params.id, siteUrl(req))) });
   }
   const name = typeof b.name === 'string' ? b.name.slice(0, 120) : '';
   const hint = pptHint(name);

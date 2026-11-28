@@ -135,7 +135,7 @@ export async function staffRecordBookingPayment(s: Staff, bookingId: string, p: 
 
 // ── 1.2 配置项（ops 可改）───────────────────────────────────────────────
 
-export const GROWTH_KEYS = ['wechat_qr_url', 'channels_finder_id', 'committees', 'content_visibility', 'room_notice', 'room_address', 'photo_topic', 'companions_max', 'invite_prompts', 'oa_username', 'channels_live', 'wecom_userids', 'wecom_enabled', 'home_recap_days', 'invite_card_text', 'card_tpl_batches', 'home_desk_hide'] as const;
+export const GROWTH_KEYS = ['wechat_qr_url', 'channels_finder_id', 'committees', 'content_visibility', 'room_notice', 'room_address', 'photo_topic', 'companions_max', 'invite_prompts', 'oa_username', 'channels_live', 'wecom_userids', 'wecom_enabled', 'home_recap_days', 'invite_card_text', 'card_tpl_batches', 'home_desk_hide', 'wx_tmpl_slides'] as const;
 export type GrowthKey = (typeof GROWTH_KEYS)[number];
 
 export async function growthSettings() {
@@ -180,6 +180,10 @@ export async function updateGrowthSetting(s: Staff, key: string, value: unknown)
   if (key === 'home_desk_hide') {
     if (!Array.isArray(value) || value.length > 40 || value.some((v) => typeof v !== 'string' || !/^[a-z0-9_:-]{1,40}$/.test(v))) throw new CrmError('bad_request', '格式不对：要一组方块的 key（小写英文）');
     value = Array.from(new Set(value as string[]));
+  }
+  // 1.7.2：订阅消息模板「讲座课件已上传」的模板 ID（公众平台 › 订阅消息 › 我的模板里复制）；留空 = 不发、小程序不显示勾选
+  if (key === 'wx_tmpl_slides' && !(typeof value === 'string' && /^(|[A-Za-z0-9_-]{20,64})$/.test(value.trim()))) {
+    throw new CrmError('bad_request', '模板 ID 是一串 40 多位的英文和数字（公众平台 › 订阅消息 › 我的模板 › 详情里复制）；留空 = 不发');
   }
   return withTransaction(async (db) => {
     const before = await getSetting(db, key, null);
