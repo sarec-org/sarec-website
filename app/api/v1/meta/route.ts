@@ -6,6 +6,7 @@ import { wechatQrFor } from '@/lib/wecom';
 import { twilioVerifyConfigured } from '@/lib/crm/contactInfo';
 import { TEST_FIXED_CODE_TEXT, testFixedCodeOn } from '@/lib/crm/testFixedCode';
 import { publicTemplateIds } from '@/lib/crm/reminders';
+import { slidesTemplate } from '@/lib/docs/slidesNotify';
 import { getPool } from '@/lib/db/client';
 import { getSetting } from '@/lib/crm/orders';
 export const runtime = 'nodejs';
@@ -25,7 +26,8 @@ export const GET = handler(async (req: Request) => {
     /** D16：只在测试站出现——手机验证码不真发、固定 246810，页面显示 testFixedCodeText 这行小字 */
     ...(testFixedCodeOn() ? { testFixedCode: true, testFixedCodeText: TEST_FIXED_CODE_TEXT } : {}),
     /** 活动提醒订阅消息模板 ID（未申请时为 null，小程序不弹授权） */
-    subscribeTemplates: publicTemplateIds(),
+    // 1.7.2 slides：「讲座后把课件发给我」（后台设置里填了模板 ID 才有；没填 = null，小程序不显示这项）
+    subscribeTemplates: { ...publicTemplateIds(), slides: (await slidesTemplate())?.id ?? null },
     /** 1.2：商会微信二维码（后台可换图）、视频号 ID（没配置则小程序隐藏入口） */
     // 1.3 O：企业微信“联系我”码（按入口 / 按人）；企业微信不可用时是后台上传的个人微信二维码
     wechatQr: qr?.url ?? null,
