@@ -736,7 +736,8 @@ export async function boardRows(): Promise<{ code: string; title: string; people
       ORDER BY j.starts_at LIMIT 20`
   );
   // 看板只放机器检测明确过了的（正式站 pass；测试站 skipped 也算）
-  return rows.filter((r) => machineOk(r.sec_status) && !bannedWord(r.title) && !moneyHit(r.title));
+  // 还没人报的不上看板（「已报 0 人」没意思）
+  return rows.filter((r) => r.people > 0 && machineOk(r.sec_status) && !bannedWord(r.title) && !moneyHit(r.title));
 }
 
 // ── 后台：列表、下架 / 恢复 / 放行 ─────────────────────────────────────

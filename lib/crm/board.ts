@@ -68,7 +68,7 @@ export const KINDS: Record<Kind, { label: string; desc: string; icon: string; co
   photos: { label: '活动相册新照片', desc: '「11/21 讲座 照片上传了 36 张」——公开的照片；7 天后撤', icon: 'photo', color: '#5C5BA0' },
   article: { label: '研究与动态新文章', desc: '「新文章：×××」——小程序能看到的文章；7 天后撤', icon: 'article', color: '#3D5A8A' },
   poster_new: { label: '新海报模板上架', desc: '「新上 30 张圣诞海报」——按分类、按天合并；7 天后撤', icon: 'poster', color: '#0E7A6B' },
-  jielong: { label: '报名接龙', desc: '「××接龙 已报 18 人」——主办方发起的报名接龙：已过内容检测、14 天内开始、还没截止；截止就撤', icon: 'meetup', color: '#B07D2B' },
+  jielong: { label: '报名接龙', desc: '「××接龙 已报 18 人」——主办方发起的报名接龙：已过内容检测、14 天内开始、还没截止、至少 1 人报了；截止就撤', icon: 'meetup', color: '#B07D2B' },
   docs_new: { label: '讲座课件上传', desc: '「11/27 讲座课件已上传 · 可下载」——挂在活动上、已公开的课件；7 天后撤', icon: 'article', color: '#3D5A8A' }
 };
 export const AUTO_KINDS = (Object.keys(KINDS) as Kind[]).filter((k): k is AutoKind => k !== 'notice');
