@@ -1,5 +1,5 @@
 -- 0056：1.7.2「报名接龙」（指令 101 + 101 补充 + 106 第 1 条；样本见 ~/WeChatProjects/活动工具开放_样本/报名接龙_样本/）。
--- 只新建三张表、给两张老表加一列 / 放宽一个约束；老数据一行不动；可重复执行（第二遍只有"已存在，跳过"提示）。
+-- 只新建四张表、给 org_exports 加一列、给 ugc_reports.kind 追加一种（读现有值再加，不动 event_reminder_subs）；老数据一行不动；可重复执行（第二遍只有"已存在，跳过"提示）。
 -- 依赖：0050（organizers / org_events / org_exports / ugc_reports）。
 --
 -- 设计要点：
@@ -109,6 +109,27 @@ CREATE TABLE IF NOT EXISTS jielong_notices (
 -- 导出复用 org_exports（下载地址 10 分钟有效、只能下一次）：加一列记是哪个接龙
 ALTER TABLE org_exports ADD COLUMN IF NOT EXISTS jielong_id uuid REFERENCES jielongs(id) ON DELETE SET NULL;
 
--- 举报：加 jielong
-ALTER TABLE ugc_reports DROP CONSTRAINT IF EXISTS ugc_reports_kind_check;
-ALTER TABLE ugc_reports ADD CONSTRAINT ugc_reports_kind_check CHECK (kind IN ('meetup', 'profile', 'card', 'photo', 'club_member', 'org_event', 'jielong'));
+-- 举报：ugc_reports.kind 追加 'jielong'（读出现有 CHECK 里的允许值再加上，不写死整张列表；已有就不动。和 0057 / 0058 谁先跑都对）
+DO $$
+DECLARE
+  def text;
+  vals text[];
+BEGIN
+  SELECT pg_get_constraintdef(c.oid) INTO def
+    FROM pg_constraint c
+   WHERE c.conrelid = 'ugc_reports'::regclass AND c.conname = 'ugc_reports_kind_check';
+  IF def IS NULL THEN
+    vals := ARRAY['meetup','profile','card','photo','club_member','org_event'];
+  ELSE
+    SELECT array_agg(m[1] ORDER BY ord) INTO vals
+      FROM regexp_matches(def, '''([^'']+)''', 'g') WITH ORDINALITY AS t(m, ord);
+  END IF;
+  IF def IS NOT NULL AND 'jielong' = ANY(vals) THEN
+    RAISE NOTICE 'ugc_reports.kind 已经有 jielong，跳过';
+    RETURN;
+  END IF;
+  vals := array_append(vals, 'jielong');
+  ALTER TABLE ugc_reports DROP CONSTRAINT IF EXISTS ugc_reports_kind_check;
+  EXECUTE format('ALTER TABLE ugc_reports ADD CONSTRAINT ugc_reports_kind_check CHECK (kind IN (%s))',
+                 (SELECT string_agg(quote_literal(v), ',') FROM unnest(vals) v));
+END $$;

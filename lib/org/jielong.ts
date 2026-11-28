@@ -401,7 +401,7 @@ export async function view(code: string, contactId: string | null) {
     closed: false,
     jielong: {
       code: j.code, mode: j.mode, title: j.title, eventTitle: j.ev_title && j.ev_title !== j.title ? j.ev_title : null,
-      times: t, deadline: `${cityOf(j.timezone)} ${dayTime(deadlineOf(j), j.timezone)}`, deadlineIso: deadlineOf(j),
+      startsAt: j.starts_at, times: t, deadline: `${cityOf(j.timezone)} ${dayTime(deadlineOf(j), j.timezone)}`, deadlineIso: deadlineOf(j),
       online: j.online, place: placeText(j), address: j.online ? null : j.address,
       options: j.options, maxParty: j.max_party, allowNote: j.allow_note, capacity: j.capacity, minPeople: j.min_people, description: j.description,
       status: j.status, cancelled: j.status === 'cancelled', reviewing: j.status === 'review', started, deadlinePassed,
