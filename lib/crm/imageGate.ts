@@ -8,7 +8,7 @@
  *  - 每张新图记一行 image_checks（pending），同时提交 mediaCheckAsync。
  *  - 项目 / 案例（profile_projects.status = 'checking'）、活动相册照片（event_photos.review_status = 'checking'）：
  *    只有本人看得到；所有图都"通过"后自动公开。
- *  - 头像、公司 logo、名片项目照片、俱乐部群二维码（一个位置一张图）：通过之前那一格不改，别人看到的还是旧图；本人看到新图。
+ *  - 头像、公司 logo、名片项目照片、俱乐部群二维码、名片上的个人微信二维码（1.7.2，card_wxqr）（一个位置一张图）：通过之前那一格不改，别人看到的还是旧图；本人看到新图。
  *  - 微信推回 pass → 公开；risky → 撤下（项目 rejected、照片隐藏，本人看到原因）；review → 留着等工作人员。
  *  - 检测不了（测试站没有微信密钥 / 没拿到本人微信身份 / 微信接口出错）→ 一直 pending，后台「内容管理 › 机器拦下的」和「今天」里一键放行。
  *  - 迁移 0048 没跑（没有 image_checks 表）时：一切照旧（先发后管），不挡上传。
@@ -17,8 +17,10 @@ import { getPool } from '@/lib/db/client';
 import { mediaCheckAsync } from './contentSec';
 import { wxConfigured } from './wechat';
 
-export type SlotKind = 'avatar' | 'logo' | 'card_photo' | 'club_qr';
-export const SLOT_LABEL: Record<SlotKind, string> = { avatar: '头像', logo: '名片上的公司 logo', card_photo: '名片上的项目照片', club_qr: '俱乐部群二维码' };
+export type SlotKind = 'avatar' | 'logo' | 'card_photo' | 'club_qr' | 'card_wxqr';
+export const SLOT_LABEL: Record<SlotKind, string> = { avatar: '头像', logo: '名片上的公司 logo', card_photo: '名片上的项目照片', club_qr: '俱乐部群二维码', card_wxqr: '名片上的个人微信二维码' };
+/** 一个位置一张图的种类（后台「机器拦下的」按这个列） */
+export const SLOT_KINDS: SlotKind[] = ['avatar', 'logo', 'card_photo', 'club_qr', 'card_wxqr'];
 
 export const CHECKING_PROJECT_REASON = '图片检测中：检测通过后别人才能看到（您自己现在就能看到）。';
 export const CHECKING_PHOTO_NOTE = '图片检测中，检测通过后大家才能看到（您自己现在就能看到）。';
@@ -215,9 +217,9 @@ export async function pendingSlots(targets: string[]): Promise<Map<string, strin
 }
 
 /** 本人看的：把还在检测的新图盖在原来的地址上 */
-export async function ownerOverlay(contactId: string): Promise<{ avatar?: string; logo?: string; card_photo?: string }> {
-  const m = await pendingSlots([`avatar:${contactId}`, `logo:${contactId}`, `card_photo:${contactId}`]);
-  return { avatar: m.get(`avatar:${contactId}`), logo: m.get(`logo:${contactId}`), card_photo: m.get(`card_photo:${contactId}`) };
+export async function ownerOverlay(contactId: string): Promise<{ avatar?: string; logo?: string; card_photo?: string; card_wxqr?: string }> {
+  const m = await pendingSlots([`avatar:${contactId}`, `logo:${contactId}`, `card_photo:${contactId}`, `card_wxqr:${contactId}`]);
+  return { avatar: m.get(`avatar:${contactId}`), logo: m.get(`logo:${contactId}`), card_photo: m.get(`card_photo:${contactId}`), card_wxqr: m.get(`card_wxqr:${contactId}`) };
 }
 
 // ── 结果：通过 / 不通过 ─────────────────────────────────────────────
@@ -253,6 +255,9 @@ export async function applyPass(id: string, by: string): Promise<boolean> {
     await pool.query(`UPDATE member_cards SET logo_url = $2, updated_at = now() WHERE contact_id = $1`, [key, r.url]);
   } else if (kind === 'card_photo') {
     await pool.query(`UPDATE member_cards SET project_photo_url = $2, updated_at = now() WHERE contact_id = $1`, [key, r.url]);
+  } else if (kind === 'card_wxqr') {
+    // 1.7.2 迁移 0058：名片主人自己的微信二维码，通过了才写进名片（名片图 / 名片页才画出来）
+    await pool.query(`UPDATE member_cards SET wechat_qr_url = $2, updated_at = now() WHERE contact_id = $1`, [key, r.url]);
   } else if (kind === 'club_qr') {
     const exp = typeof r.meta?.expires === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.meta.expires) ? r.meta.expires : new Date(Date.now() + 7 * 86400e3).toISOString().slice(0, 10);
     await pool.query(`UPDATE clubs SET group_qr_url = $2, group_qr_expires = $3, updated_at = now() WHERE key = $1`, [key, r.url, exp]);

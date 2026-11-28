@@ -26,7 +26,7 @@ export type CardView = {
   title: string; titleEn: string; company: string; companyEn: string; titleLine: string; e2: string; titleBoth: string;
   tier: string; tierName: string; mark: string; markI: string; logoImg: string; avatarImg: string; avatar: string; logo: string;
   phone: string; wechat: string; email: string; website: string; address: string;
-  ct: ContactRow[]; ic: ContactRow[]; hasCt: boolean; hasIc: boolean; qrImg: string; qr: string;
+  ct: ContactRow[]; ic: ContactRow[]; hasCt: boolean; hasIc: boolean; qrImg: string; qr: string; // qr 空 = 没有本人微信码，卡面不画码
   ic3: ContactRow[]; hasIc3: boolean; g3: { k: string; vb: string }[];
   nameWide: string; companyEnUp: string; nameFull: string; titleAt: string; titleComma: string; nameLast: string; phoneMail: string; ctLines: string; ctLinesCn: string; titleSp: string; wxMail: string; nameTitle: string; ring: string; chip: string; ctInline: string; titleTier: string; ls3: ContactRow[]; hasLs: boolean; bigWord: string; slashLine: string; monoLines: string; nameTitleCo: string; tierTitle: string; seal: boolean; seal1: string; seal2: string;
 };
@@ -137,7 +137,8 @@ export function cardView(c: CardInput, qrSrc: string | null): CardView {
     phone, wechat, email, website, address,
     ct, ic, hasCt: ct.length > 0, hasIc: ic.length > 0,
     qr: qrSrc || '',
-    qrImg: qrSrc ? `<img src="${qrSrc}" alt="" style="display:block;width:100%;height:100%;object-fit:contain">` : ''
+    // 1.7.2：码 = 本人微信码；码下面一行小字「扫码加我微信」放在白底码框里面（各模板码框底色不同，框里总是白底黑字，不会看不清、不会超出卡面）
+    qrImg: qrSrc ? `<div class="wxq"><img src="${qrSrc}" alt=""><span>扫码加我微信</span></div>` : ''
   };
 }
 

@@ -18,6 +18,27 @@ const ROOT_VARS = `:root{--serif:"Noto Serif SC","Songti SC",serif;--en:"Playfai
 export type RenderOpts = { fmt?: 'card' | 'share'; own?: boolean; width?: number; scale?: number; type?: 'png' | 'jpeg' };
 export type FitReport = { ok: boolean; shrunk: string[]; overflow: string[] };
 
+/**
+ * 1.7.2（指令 106-4）：码框里的本人微信码 + 「扫码加我微信」；没有码（noqr）时整块收起，不留白框。
+ * 105 款模板的码都在 .qr 里：大多数在底栏 .bot 右边（收起后联系方式照旧靠左，右下角空出来）；
+ * 少数把码放在单独的装饰块里（侧栏、票根、色块），那几款在 NOQR_TPL_CSS 里单独收。
+ */
+const NOQR_CSS = `
+.wxq{display:flex;flex-direction:column;align-items:center;width:100%;height:100%}
+.wxq img{display:block;width:100%;flex:1 1 0;min-height:0;object-fit:contain}
+.wxq span{flex:none;display:block;font:500 1.45cqw/1.25 var(--sans);letter-spacing:.02em;color:#2B3038;white-space:nowrap;margin-top:.1cqw}
+.noqr .qr{display:none!important}
+.noqr .ctr .bot{justify-content:center}
+.noqr.d14 .gd .q{display:none}
+.noqr.d14 .gd>div:nth-child(3){grid-column:1/-1}
+.noqr.c11 .top{min-height:13cqw}
+.c20 .rq>span{display:none}
+.noqr.c20 .rq{display:none}
+.noqr.c20 .rc{left:22cqw}
+`;
+// 上面几条单独收的：居中排版的（.ctr）联系方式改成居中；103 色块格子去掉码那一格、邮箱格占满一行；55 顶行留出原来码的高度（姓名不压 logo）；
+// 64 收据款原来码下面写「扫码存名片」，现在码框里已有「扫码加我微信」，这行字不要；没码时整块收、收据居中。其余模板的码在底栏右边，收起后联系方式照旧靠左。
+
 const OWN_GUIDE = '点右上角「编辑资料」填写公司、职务和联系方式';
 
 export function cardHtml(t: CardTemplate, v: CardView, o: RenderOpts = {}): string {
@@ -35,9 +56,10 @@ ${BASE_CSS}
 ${t.css}
 .card{max-width:none}
 .lgimg{color:transparent!important}
+${NOQR_CSS}
 .own-guide{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;background:rgba(8,18,32,.78);color:#fff;font:500 2.5cqw/1.5 var(--sans);padding:1.4cqw 3cqw;border-radius:99px;white-space:nowrap}
 ${page}
-</style></head><body><div id="stage"><div class="card ${t.cls}">${renderTpl(t.html, v as unknown as Record<string, unknown>)}${guide ? `<div class="own-guide">${OWN_GUIDE}</div>` : ''}</div></div></body></html>`;
+</style></head><body><div id="stage"><div class="card ${t.cls}${v.qr ? '' : ' noqr'}">${renderTpl(t.html, v as unknown as Record<string, unknown>)}${guide ? `<div class="own-guide">${OWN_GUIDE}</div>` : ''}</div></div></body></html>`;
 }
 
 let browserP: Promise<Browser> | null = null;

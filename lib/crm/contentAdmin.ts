@@ -6,7 +6,7 @@
 import { getPool } from '@/lib/db/client';
 import { CrmError } from './events';
 import type { Staff } from './auth';
-import { applyPass, gateReady, passTarget, rejectTarget, SLOT_LABEL, type SlotKind } from './imageGate';
+import { applyPass, gateReady, passTarget, rejectTarget, SLOT_KINDS, SLOT_LABEL, type SlotKind } from './imageGate';
 
 export type Item = {
   kind: 'meetup' | 'profile' | 'project' | 'photo' | 'card' | 'image';
@@ -125,7 +125,8 @@ async function machine(): Promise<Item[]> {
     const { rows: cph } = await pool.query<{ id: string }>(`SELECT id FROM event_photos WHERE review_status = 'checking' AND NOT is_hidden ORDER BY created_at DESC LIMIT 100`);
     for (const r of cph) { const it = await loadItem('photo', r.id); if (it) out.push({ ...it, note: await why('photo:' + r.id) }); }
     const { rows: im } = await pool.query<{ id: string }>(
-      `SELECT id FROM image_checks WHERE status = 'pending' AND split_part(target, ':', 1) IN ('avatar', 'logo', 'card_photo', 'club_qr') ORDER BY created_at DESC LIMIT 100`
+      `SELECT id FROM image_checks WHERE status = 'pending' AND split_part(target, ':', 1) = ANY($1::text[]) ORDER BY created_at DESC LIMIT 100`,
+      [SLOT_KINDS]
     );
     for (const r of im) { const it = await loadItem('image', r.id); if (it) out.push({ ...it, note: `图片检测中，别人看到的还是原来那张（${it.note ?? '等微信检测结果'}）` }); }
   }
