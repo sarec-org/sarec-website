@@ -349,7 +349,7 @@ const MERGE: Partial<Record<AutoKind, (rs: Raw[]) => { text: string; link: Link 
   photos: (rs) => ({ text: `${rs.length} 场活动的照片更新了`, link: '/pages/albums/albums' }),
   article: (rs) => ({ text: `${rs.length} 篇新文章`, link: '/pages/research/research' }),
   docs_new: (rs) => ({ text: `${rs.length} 场讲座课件已上传 · 可下载`, link: LECTURES_PAGE }),
-  jielong: (rs) => ({ text: `${rs.length} 个报名接龙正在报名`, link: rs[0].link }),
+  // jielong 不合并：没有「全部接龙」页，合成一条只能跳到其中一个；每个接龙各占一行、各跳各的
   poster_new: (rs) => {
     // 1.7.1 后修：活动海报和祝福图分开数（原来把 3 张祝福图算进「海报模板」里）
     const cnt = (r: Raw) => Number(/新上 (\d+) 张/.exec(r.text)?.[1]) || 0;
