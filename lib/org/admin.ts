@@ -50,7 +50,11 @@ export async function overview() {
             coalesce((to_jsonb(k)->>'uses')::int, 0) AS uses, o.name AS org_name
        FROM organizer_codes k JOIN organizers o ON o.id = k.organizer_id WHERE k.kind = 'review' ORDER BY k.created_at DESC LIMIT 20`
   );
+  // 1.7.2 报名接龙（迁移 0056 没跑时是空的）
+  const { staffList } = await import('./jielong');
+  const jielongs = await staffList();
   return {
+    jielongs,
     reviewCodes,
     switches: { tool: await toolOn(), chain: await chainOn(), open: (await openMode()) === 'auto' },
     organizers: orgs,

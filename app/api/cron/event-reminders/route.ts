@@ -28,9 +28,11 @@ async function run(req: Request) {
     // 1.3.1 B：活动前确认时间线（东哥在后台打开前什么都不做）；先跑，用掉的订阅授权不再拿来发普通提醒
     const confirm = await runConfirmTimeline().catch((e) => ({ error: e instanceof Error ? e.message.slice(0, 60) : 'error' }));
     const reminders = await runEventReminders();
+    // 1.7.2 报名接龙：前一天提醒、线上开始前 15 分钟、截止前 6 小时 / 截止了还不够人给主办方（每种每人只一次；0056 没跑时跳过）
+    const jielong = await import('@/lib/org/jielong').then((m) => m.runReminders()).catch((e) => ({ error: e instanceof Error ? e.message.slice(0, 60) : 'error' }));
     // 每天一次：Twilio 余额低于 $10 发邮件提醒
     const twilio = await checkTwilioBalanceDaily().catch(() => ({ status: 'error' as const }));
-    return NextResponse.json({ ok: true, ...reminders, confirm, twilio: twilio.status });
+    return NextResponse.json({ ok: true, ...reminders, confirm, jielong, twilio: twilio.status });
   } catch (e) {
     console.error('[cron/event-reminders]', e instanceof Error ? e.message : 'error');
     return NextResponse.json({ ok: false }, { status: 500 });

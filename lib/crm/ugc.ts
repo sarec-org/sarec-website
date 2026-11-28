@@ -21,7 +21,7 @@ const openidOf = (contactId: string) => wechatOpenidOf(contactId);
 // ── 举报 ─────────────────────────────────────────────────────────────
 export const REPORT_REASONS = ['广告推销', '色情低俗', '赌博、涉及钱财', '违法违规', '冒充他人', '骚扰或人身攻击', '其他'];
 const OLD_REASON: Record<string, string> = { 赌博或金钱输赢: '赌博、涉及钱财' };
-const KINDS = ['meetup', 'profile', 'card', 'photo', 'club_member', 'org_event'] as const; // 1.6.0 org_event：主办方的活动
+const KINDS = ['meetup', 'profile', 'card', 'photo', 'club_member', 'org_event', 'jielong'] as const; // 1.6.0 org_event：主办方的活动；1.7.2 jielong：报名接龙（targetId = 接龙编号）
 
 export async function report(contactId: string, b: Record<string, unknown>) {
   const kind = String(b.kind ?? '');
@@ -70,6 +70,10 @@ async function targetSummary(kind: string, id: string): Promise<{ text: string; 
     if (kind === 'org_event') {
       const { rows } = await pool.query<{ title: string; org: string; status: string }>(`SELECT e.title, o.name AS org, e.status FROM org_events e JOIN organizers o ON o.id = e.organizer_id WHERE e.code = $1 OR e.id::text = $1`, [id]);
       return rows[0] ? { text: `主办方「${rows[0].org}」的活动「${rows[0].title}」${rows[0].status === 'taken_down' ? ' · 已下架' : ''}`, link: '/zh/staff/organizers' } : { text: '（活动已删除）', link: null };
+    }
+    if (kind === 'jielong') {
+      const { rows } = await pool.query<{ title: string; org: string; status: string; description: string | null }>(`SELECT j.title, o.name AS org, j.status, j.description FROM jielongs j JOIN organizers o ON o.id = j.organizer_id WHERE j.code = $1 OR j.id::text = $1`, [id]);
+      return rows[0] ? { text: `主办方「${rows[0].org}」的报名接龙「${rows[0].title}」${rows[0].description ? '：' + rows[0].description.slice(0, 60) : ''}${rows[0].status === 'taken_down' ? ' · 已下架' : ''}`, link: '/zh/staff/organizers#jielongs' } : { text: '（接龙已删除）', link: null };
     }
     if (kind === 'photo') {
       const { rows } = await pool.query<{ thumb_url: string; title: string }>(`SELECT p.thumb_url, e.title FROM event_photos p JOIN events e ON e.id = p.event_id WHERE p.id::text = $1`, [id]);
