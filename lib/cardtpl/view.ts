@@ -138,7 +138,7 @@ export function cardView(c: CardInput, qrSrc: string | null): CardView {
     ct, ic, hasCt: ct.length > 0, hasIc: ic.length > 0,
     qr: qrSrc || '',
     // 1.7.2：码 = 本人微信码；码下面一行小字「扫码加我微信」放在白底码框里面（各模板码框底色不同，框里总是白底黑字，不会看不清、不会超出卡面）
-    qrImg: qrSrc ? `<div class="wxq"><img src="${qrSrc}" alt=""><span>扫码加我微信</span></div>` : ''
+    qrImg: qrSrc ? `<span class="wxq"><img src="${qrSrc}" alt=""><span class="wxq-t">扫码加我微信</span></span>` : ''
   };
 }
 

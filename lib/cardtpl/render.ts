@@ -24,20 +24,21 @@ export type FitReport = { ok: boolean; shrunk: string[]; overflow: string[] };
  * 少数把码放在单独的装饰块里（侧栏、票根、色块），那几款在 NOQR_TPL_CSS 里单独收。
  */
 const NOQR_CSS = `
-.wxq{display:flex;flex-direction:column;align-items:center;width:100%;height:100%}
-.wxq img{display:block;width:100%;flex:1 1 0;min-height:0;object-fit:contain}
-.wxq span{flex:none;display:block;font:500 1.45cqw/1.25 var(--sans);letter-spacing:.02em;color:#2B3038;white-space:nowrap;margin-top:.1cqw}
-.noqr .qr{display:none!important}
+.card .qr .wxq{display:flex!important;flex-direction:column;align-items:center;width:100%;height:100%;padding:0!important;margin:0!important;background:transparent!important;gap:0!important}
+.card .qr .wxq img{display:block;width:100%;flex:1 1 0;min-height:0;object-fit:contain}
+.card .qr .wxq-t{flex:none;display:block;font:500 1.45cqw/1.25 var(--sans)!important;letter-spacing:.02em!important;color:#2B3038!important;white-space:nowrap;margin:.1cqw 0 0!important;padding:0!important;background:none!important;text-transform:none!important}
+.d14 .gd .q .qr{background:#fff}
+.noqr .qr{visibility:hidden!important;width:0!important;min-width:0!important;padding:0!important;margin-left:0!important;margin-right:0!important;border:0!important;box-shadow:none!important}
 .noqr .ctr .bot{justify-content:center}
 .noqr.d14 .gd .q{display:none}
 .noqr.d14 .gd>div:nth-child(3){grid-column:1/-1}
-.noqr.c11 .top{min-height:13cqw}
 .c20 .rq>span{display:none}
 .noqr.c20 .rq{display:none}
 .noqr.c20 .rc{left:22cqw}
 `;
-// 上面几条单独收的：居中排版的（.ctr）联系方式改成居中；103 色块格子去掉码那一格、邮箱格占满一行；55 顶行留出原来码的高度（姓名不压 logo）；
-// 64 收据款原来码下面写「扫码存名片」，现在码框里已有「扫码加我微信」，这行字不要；没码时整块收、收据居中。其余模板的码在底栏右边，收起后联系方式照旧靠左。
+// 没码时码框"收起"：宽度收成 0、看不见，但高度照留——各模板上下的位置和有码时一模一样（姓名不往下掉、不压装饰）。
+// 单独收的：居中排版的（.ctr）联系方式改成居中；103 色块格子去掉码那一格、邮箱格占满一行（码格底色也改白，原来露蓝边）；
+// 64 收据款原来码下面写「扫码存名片」，现在码框里已有「扫码加我微信」，这行字不要；没码时整块收、收据居中。
 
 const OWN_GUIDE = '点右上角「编辑资料」填写公司、职务和联系方式';
 
