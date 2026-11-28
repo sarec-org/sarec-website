@@ -3,7 +3,7 @@
  * 后台「主办方」（1.6.0 活动工具开放给别的主办方）：
  * 开关（总开关、接龙模式）→ 等放行的活动（先审后发）→ 开通一个主办方（出开通码，负责人用微信扫、看完《主办方数据承诺》点开通）→
  * 主办方列表（停用 / 恢复、新开通码、记一次商会帮忙、先审后发还剩几场）→ 最近的主办方活动（下架 / 恢复、平台查看名单要写原因）→
- * 「我也要办活动」申请 → 平台查看记录。不给主办方任何后台账号密码。
+ * 报名接龙（1.7.2：放行 / 下架 / 恢复）→ 「我也要办活动」申请 → 平台查看记录。不给主办方任何后台账号密码。
  */
 import Link from 'next/link';
 import { useHashScroll } from '@/components/crm/staff/useHashScroll';
@@ -17,7 +17,9 @@ type Org = { id: string; name: string; is_demo?: boolean; public_contact: string
 type Ev = { id: string; code: string; organizer: string; title: string; mode: string; when: string; status: string; secStatus: string | null; description: string | null; locationName: string | null; address: string | null; people: number; reviewNote: string | null; takenDownReason: string | null; createdAt: string };
 type App = { id: string; org_name: string; person_name: string; phone: string | null; note: string | null; from_title: string | null; status: string; created_at: string };
 type ReviewCode = { code: string; expires_at: string; created_at: string; created_by: string; note: string | null; revoked_at: string | null; uses: number; org_name: string };
-type Overview = { reviewCodes?: ReviewCode[]; switches: { tool: boolean; chain: boolean; open?: boolean }; organizers: Org[]; events: Ev[]; applications: App[]; guests: number; promiseVersion: string };
+type Jl = { id: string; code: string; title: string; status: string; secStatus: string | null; description: string | null; organizer: string; people: number; place: string; when: string; takenDownReason: string | null; createdAt: string };
+const JL_STATUS: Record<string, string> = { open: '报名中', review: '等放行', cancelled: '主办方取消了', taken_down: '已下架' };
+type Overview = { jielongs?: Jl[]; reviewCodes?: ReviewCode[]; switches: { tool: boolean; chain: boolean; open?: boolean }; organizers: Org[]; events: Ev[]; applications: App[]; guests: number; promiseVersion: string };
 type Code = { code: string; expiresAt: string; qr: string | null; qrPlain: string | null };
 type LogRow = { actor: string; reason: string; created_at: string; title: string | null; organizer: string | null };
 
@@ -87,6 +89,7 @@ function Page({ admin }: { admin: boolean }) {
           ['#switches', '开关'],
           ['#pending', `等放行的活动（${pending.length}）`],
           ['#org-events', '主办方的活动（下架）'],
+          ['#jielongs', `报名接龙（${(d.jielongs ?? []).length}）`],
           ['#org-new', '开通一个主办方'],
           ['#org-list', `主办方（${d.organizers.length}）`],
           ['#org-apply', '「我也要办活动」申请'],
@@ -216,6 +219,30 @@ function Page({ admin }: { admin: boolean }) {
             <b>{view.title}</b> 的名单（只显示姓名、手机尾号、人数、到场；这次查看已记录） <button className={`${styles.btn} ${styles.btnSmall} ${styles.btnQuiet}`} onClick={() => setView(null)}>收起</button>
             <ul>{view.people.map((p, i) => <li key={i}>{p.name} · {p.phone} · {p.partySize} 位 · {p.status === 'waitlisted' ? '候补' : '已报名'}{p.checkedIn ? ' · 到了' : ''}</li>)}</ul>
           </div>
+        )}
+      </div>
+
+      <div className={styles.card}>
+        <h2 className={styles.h2} id="jielongs" style={{ scrollMarginTop: 140 }}>报名接龙（最近 60 天和以后的）</h2>
+        <p className={styles.small}>主办方在小程序里发起的报名接龙（只有名字、人数、选项、短留言）。过了微信内容检测就直接公开；没过检测的在这里放行。出问题一键下架（主办方能看到原因），举报在「举报与下架」里。</p>
+        {!(d.jielongs ?? []).length && <p className={styles.muted}>还没有</p>}
+        {(d.jielongs ?? []).length > 0 && (
+          <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>接龙</th><th>主办方</th><th>时间 · 地点</th><th>已报</th><th>状态</th><th>操作</th></tr></thead><tbody>
+            {(d.jielongs ?? []).map((j) => (
+              <tr key={j.id}>
+                <td>{j.title}{j.description ? <div className={styles.small}>{j.description.slice(0, 80)}</div> : null}</td><td>{j.organizer}</td><td>{j.when} · {j.place}</td><td>{j.people}</td>
+                <td>{JL_STATUS[j.status] ?? j.status}{j.takenDownReason ? `：${j.takenDownReason}` : ''}{j.status === 'review' && j.secStatus ? `（检测：${j.secStatus}）` : ''}</td>
+                <td>
+                  {j.status === 'open' && <input className={styles.input} style={{ maxWidth: 180 }} placeholder="下架原因" value={reason['j' + j.id] ?? ''} onChange={(x) => setReason({ ...reason, ['j' + j.id]: x.target.value })} />}
+                  <div className={styles.btnRow}>
+                    {j.status === 'review' && <button className={`${styles.btn} ${styles.btnSmall}`} disabled={busy} onClick={() => post({ action: 'jielong', op: 'approve', id: j.id })}>放行</button>}
+                    {j.status === 'taken_down' && <button className={`${styles.btn} ${styles.btnSmall}`} disabled={busy} onClick={() => post({ action: 'jielong', op: 'restore', id: j.id })}>恢复</button>}
+                    {j.status === 'open' && <button className={`${styles.btn} ${styles.btnSmall} ${styles.btnDanger}`} disabled={busy || !why('j' + j.id)} onClick={() => post({ action: 'jielong', op: 'takedown', id: j.id, reason: why('j' + j.id) })}>下架</button>}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody></table></div>
         )}
       </div>
 
