@@ -13,7 +13,7 @@ import { DEFAULT_TEMPLATE, findTemplate, templateHash } from './registry';
 import { renderCard, type FitReport } from './render';
 import { cardView } from './view';
 
-const RENDER_V = 2; // 2 = 1.7.2 码换成本人微信码（没有就不画） // 改了出图方式（尺寸、自检规则）就加 1，旧缓存作废
+const RENDER_V = 3; // 2 / 3 = 1.7.2 码换成本人微信码（没有就不画；3 = 没码时码框保留高度） // 改了出图方式（尺寸、自检规则）就加 1，旧缓存作废
 
 /**
  * 1.7.2（指令 106-4，东哥 11/24 定）：名片上的码 = 名片主人自己的微信二维码（检测通过的才有），没传就不画任何码。
