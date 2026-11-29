@@ -36,5 +36,14 @@ export const POST = handler(async (req: Request) => {
     const { createEventPrep } = await import('@/lib/crm/prep');
     await createEventPrep(String((event as { id: string }).id), b.prepTemplate).catch(() => undefined);
   }
-  return ok({ event });
+  // 1.7.2 指令 107：新建时勾了「公开」= 发布 → 给订阅了「新活动通知」、有次数的人发（按地区；出错不影响建活动）
+  let newEventNotify: unknown = null;
+  if (b.listed !== false) {
+    const { pushNewEvent } = await import('@/lib/crm/newEventNotify');
+    newEventNotify = await pushNewEvent(String((event as { id: string }).id), s.name).catch((e) => {
+      console.log(`[new-event] push error=${e instanceof Error ? e.message.slice(0, 80) : 'error'}`);
+      return null;
+    });
+  }
+  return ok({ event, newEventNotify });
 });

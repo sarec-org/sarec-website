@@ -5,6 +5,7 @@ import { api } from '@/components/crm/client';
 
 import { summaryWarn } from '@/lib/crm/mpSensitive';
 import { laWallToIso } from '@/lib/laDate';
+import { NewEventPreview } from '@/components/crm/staff/NewEventNotice';
 
 export const TOPICS: Record<string, string> = {
   adu: 'ADU、加建、小型开发',
@@ -207,7 +208,8 @@ export function EventForm({ initial, onSaved }: { initial?: Ev; onSaved: (r: { i
           <option value="regions">本地区 + 指定几个地区</option>
           <option value="all">所有地区（高峰论坛等；只有管理员能选）</option>
         </select>
-        <p className={styles.small} style={{ margin: 0 }}>只决定小程序首页把这场活动放在哪个地区的栏目里，不会给任何人发通知。</p>
+        {/* 1.7.2 指令 107：「新活动通知」也按这个范围发（本地区只发本地区的人；所有地区 = 大活动，发全部） */}
+        <p className={styles.small} style={{ margin: 0 }}>决定小程序首页把这场活动放在哪个地区的栏目里；「新活动通知」也按它发：本地区只通知本地区的人，所有地区通知全部订阅的人。</p>
         {f.notifyScope === 'regions' && (
           <div className={styles.chips}>
             {['洛杉矶/橙县', '旧金山湾区', '纽约', '美国其他', '中国大陆', '其他'].filter((r) => r !== f.region).map((r) => (
@@ -248,6 +250,8 @@ export function EventForm({ initial, onSaved }: { initial?: Ev; onSaved: (r: { i
           <input type="checkbox" checked={f.listed} onChange={(e) => set('listed', e.target.checked)} /> 公开（出现在网站和小程序的活动列表；不勾选则只凭链接或二维码进入）
         </label>
       </div>
+      {/* 1.7.2 指令 107：发布前显示「这场会通知 N 人」——新建勾了公开，或原来不公开、这次改成公开 */}
+      {f.listed && (!initial || initial.is_listed === false) && <NewEventPreview region={f.region} scope={f.notifyScope} regions={f.notifyRegions} mode={initial ? 'publish' : 'new'} />}
       <button className={`${styles.btn} ${styles.btnBlock}`} disabled={busy} onClick={save}>
         {busy ? '处理中…' : initial ? '保存修改' : '创建活动'}
       </button>
