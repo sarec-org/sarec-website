@@ -775,9 +775,17 @@ export async function startExport(contactId: string, eventId: string, kind: 'fil
 export async function downloadExport(token: string): Promise<{ xlsx: Buffer; name: string }> {
   if (!/^[A-Za-z0-9_-]{20,60}$/.test(token)) throw new CrmError('not_found', '下载地址不对或已过期，请回小程序重新导出');
   return withTransaction(async (db) => {
-    const { rows } = await db.query<{ id: string; event_id: string | null; expires_at: Date; downloaded_at: Date | null }>(
-      `SELECT id, event_id, expires_at, downloaded_at FROM org_exports WHERE token_hash = $1 FOR UPDATE`, [sha(token)]);
+    // 1.7.2：报名接龙的导出也走这里（0056 给 org_exports 加了 jielong_id；用 to_jsonb 取，迁移没跑时也不报错）
+    const { rows } = await db.query<{ id: string; event_id: string | null; jielong_id: string | null; expires_at: Date; downloaded_at: Date | null }>(
+      `SELECT id, event_id, to_jsonb(org_exports)->>'jielong_id' AS jielong_id, expires_at, downloaded_at FROM org_exports WHERE token_hash = $1 FOR UPDATE`, [sha(token)]);
     const x = rows[0];
+    if (x && x.jielong_id && !x.downloaded_at && x.expires_at.getTime() >= Date.now()) {
+      await db.query(`UPDATE org_exports SET downloaded_at = now() WHERE id = $1`, [x.id]);
+      const { exportRows: jlRows } = await import('./jielong');
+      const { j, head, body } = await jlRows(db, x.jielong_id);
+      const { makeXlsx } = await import('./xlsx');
+      return { xlsx: makeXlsx('接龙名单', [head, ...body]), name: `${j.title}-接龙名单.xlsx` };
+    }
     if (!x || x.downloaded_at || x.expires_at.getTime() < Date.now() || !x.event_id) throw new CrmError('not_found', '下载地址已过期或已经下载过，请回小程序重新导出');
     await db.query(`UPDATE org_exports SET downloaded_at = now() WHERE id = $1`, [x.id]);
     const { rows: e } = await db.query<OrgEvent>(`SELECT * FROM org_events WHERE id = $1`, [x.event_id]);

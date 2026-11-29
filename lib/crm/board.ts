@@ -16,6 +16,7 @@
  *    photos       活动相册新照片：公开照片（没隐藏、在相册里、审核通过、不是变体），按"哪场活动 + 哪天传的"算张数
  *    article      研究与动态新文章：小程序能看到的文章里 7 天内发布的
  *    poster_new   新海报模板上架：上架的模板按"分类 + 哪天上架"合并成「新上 N 张××海报 / 祝福图」
+ *    jielong      报名接龙（1.7.2，0056）：主办方发起的、已过检测、14 天内开始、还没截止的接龙，「××接龙 已报 N 人」；截止就撤
  *    docs_new     讲座课件上传（指令 103）：挂在活动上、已公开、有页面的课件，按上传时间（lecture_slides.uploaded_at，没有按建立时间）；仅会员的写「会员可下载」
  * 指令 98「过期自动下架」：每条都带 until（显示到哪天），服务器算，过了就不返回（ticker、days 都一样；days 只放没过期的，不再固定 14 天）：
  *    活动开始报名 / 名额不多 → 活动开始；组局 → 凑齐或开始；节日 → 节日表的显示结束日过完；找工人 → 活儿关了或发出 7 天；
@@ -45,7 +46,7 @@ const TICKER_MAX = 8;
 const LECTURES_PAGE = '/pages/doc/lectures';
 const MERGE_AT = 3;
 
-export type Kind = 'notice' | 'event_new' | 'seats_low' | 'meetup_short' | 'member_new' | 'jobs_new' | 'festival' | 'photos' | 'article' | 'poster_new' | 'docs_new';
+export type Kind = 'notice' | 'event_new' | 'seats_low' | 'meetup_short' | 'member_new' | 'jobs_new' | 'festival' | 'photos' | 'article' | 'poster_new' | 'docs_new' | 'jielong';
 export type AutoKind = Exclude<Kind, 'notice'>;
 /** 小程序端：string = 小程序页面路径（navigateTo）；{ web } = 网址；null = 不跳 */
 export type Link = string | { web: string } | null;
@@ -67,6 +68,7 @@ export const KINDS: Record<Kind, { label: string; desc: string; icon: string; co
   photos: { label: '活动相册新照片', desc: '「11/21 讲座 照片上传了 36 张」——公开的照片；7 天后撤', icon: 'photo', color: '#5C5BA0' },
   article: { label: '研究与动态新文章', desc: '「新文章：×××」——小程序能看到的文章；7 天后撤', icon: 'article', color: '#3D5A8A' },
   poster_new: { label: '新海报模板上架', desc: '「新上 30 张圣诞海报」——按分类、按天合并；7 天后撤', icon: 'poster', color: '#0E7A6B' },
+  jielong: { label: '报名接龙', desc: '「××接龙 已报 18 人」——主办方发起的报名接龙：已过内容检测、14 天内开始、还没截止、至少 1 人报了；截止就撤', icon: 'meetup', color: '#B07D2B' },
   docs_new: { label: '讲座课件上传', desc: '「11/27 讲座课件已上传 · 可下载」——挂在活动上、已公开的课件；7 天后撤', icon: 'article', color: '#3D5A8A' }
 };
 export const AUTO_KINDS = (Object.keys(KINDS) as Kind[]).filter((k): k is AutoKind => k !== 'notice');
@@ -321,9 +323,20 @@ async function docsNew(c: Ctx): Promise<Raw[]> {
     }));
 }
 
+/** 1.7.2 报名接龙（迁移 0056）：「××接龙 已报 N 人」；截止（没写截止 = 开始）就撤。标题是主办方写的，已过微信文本检测、不含钱的字样 */
+async function jielongs(c: Ctx): Promise<Raw[]> {
+  const { boardRows } = await import('@/lib/org/jielong');
+  const rows = await boardRows();
+  return rows.map((r) => ({
+    id: `jielong:${r.code}`, kind: 'jielong' as const, time: iso(r.updated > c.now ? c.now : r.updated), until: iso(r.until),
+    text: `${cut(r.title.replace(/接龙$/, ''), 16)}接龙 已报 ${r.people} 人`,
+    link: `/pages/jielong/view?j=${q(r.code)}`
+  }));
+}
+
 const AUTO: Record<AutoKind, (c: Ctx) => Promise<Raw[]>> = {
   event_new: eventNew, seats_low: seatsLow, meetup_short: meetupShort, member_new: memberNew, jobs_new: jobsNew,
-  festival, photos, article, poster_new: posterNew, docs_new: docsNew
+  festival, photos, article, poster_new: posterNew, docs_new: docsNew, jielong: jielongs
 };
 
 /** 同一天同一种 ≥ 3 条 → 合成一条（文字、去哪） */
@@ -336,6 +349,7 @@ const MERGE: Partial<Record<AutoKind, (rs: Raw[]) => { text: string; link: Link 
   photos: (rs) => ({ text: `${rs.length} 场活动的照片更新了`, link: '/pages/albums/albums' }),
   article: (rs) => ({ text: `${rs.length} 篇新文章`, link: '/pages/research/research' }),
   docs_new: (rs) => ({ text: `${rs.length} 场讲座课件已上传 · 可下载`, link: LECTURES_PAGE }),
+  // jielong 不合并：没有「全部接龙」页，合成一条只能跳到其中一个；每个接龙各占一行、各跳各的
   poster_new: (rs) => {
     // 1.7.1 后修：活动海报和祝福图分开数（原来把 3 张祝福图算进「海报模板」里）
     const cnt = (r: Raw) => Number(/新上 (\d+) 张/.exec(r.text)?.[1]) || 0;
