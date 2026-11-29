@@ -5,6 +5,7 @@
  *   只有有效缴费会员显示“SAREC 正式会员”+ 等级 + 有效期；其余显示“SAREC 注册用户”。
  *   扫名片码打开的页面实时查当前会员状态：过期了就显示已过期，旧截图不能一直代表有效会籍。
  * - 邀请海报：活动信息 + 本人头像、姓名 + 专属小程序码（scene 带推荐码）。注册用户也能生成。
+ * - 1.7.2（指令 106-4）：名片图上的码 = 名片主人自己的微信二维码（wechat_qr_url，检测通过才有），没传就不画码；名片图不再画小程序码。
  * - 小程序码：正式站调微信接口生成并缓存到 Blob；预览 / 本地没有 AppSecret 时生成普通二维码代替（仅测试用）。
  */
 import { createHash } from 'node:crypto';
@@ -43,7 +44,44 @@ async function statusOf(db: Db, contactId: string): Promise<CardStatus> {
 
 /** 名片模板库（迁移 0030）新增的列：用 to_jsonb 读，迁移没跑时为空，不影响现有功能 */
 const CARD_LIB_COLS = (a: string) =>
-  `to_jsonb(${a})->>'address' AS address, coalesce((to_jsonb(${a})->>'show_address')::boolean, true) AS show_address, to_jsonb(${a})->>'logo_url' AS logo_url`;
+  `to_jsonb(${a})->>'address' AS address, coalesce((to_jsonb(${a})->>'show_address')::boolean, true) AS show_address, to_jsonb(${a})->>'logo_url' AS logo_url, to_jsonb(${a})->>'wechat_qr_url' AS wechat_qr_url`;
+
+/**
+ * 1.7.2（指令 106-4，迁移 0058）：名片上的二维码 = 名片主人自己的微信码。wechat_qr_url 只在图片检测通过后才写入；
+ * 迁移 0058 或 0048（image_checks）没跑时不接受上传（名片照旧不画码）。只缓存"跑过了"。
+ */
+let wxQrCol: boolean | null = null;
+export async function wechatQrReady(): Promise<boolean> {
+  if (wxQrCol) return true;
+  try {
+    const { rows } = await getPool().query<{ ok: boolean }>(
+      `SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'member_cards' AND column_name = 'wechat_qr_url') AND to_regclass('public.image_checks') IS NOT NULL AS ok`
+    );
+    wxQrCol = !!rows[0]?.ok;
+  } catch {
+    wxQrCol = false;
+  }
+  return wxQrCol;
+}
+export const WXQR_CHECKING_NOTE = '检测中，过了才会出现在名片上';
+export const WXQR_REJECTED_NOTE = '这张二维码没通过图片检测，没有放到名片上，请换一张';
+
+/** 本人看的：个人微信码的状态（通过的 / 检测中的 / 最近一张没通过） */
+async function wechatQrOwnerState(contactId: string, passed: string | null, pending: string | undefined) {
+  let rejected = false;
+  if (!pending) {
+    const { rows } = await getPool()
+      .query<{ url: string; status: string }>(`SELECT url, status FROM image_checks WHERE target = $1 AND status <> 'superseded' ORDER BY created_at DESC LIMIT 1`, [`card_wxqr:${contactId}`])
+      .catch(() => ({ rows: [] as { url: string; status: string }[] }));
+    rejected = !!rows[0] && (rows[0].status === 'risky' || rows[0].status === 'rejected') && rows[0].url !== passed;
+  }
+  return {
+    wechatQrUrl: pending ?? passed ?? null,
+    wechatQrState: (pending ? 'checking' : passed ? 'pass' : rejected ? 'rejected' : 'none') as 'checking' | 'pass' | 'rejected' | 'none',
+    wechatQrNote: pending ? WXQR_CHECKING_NOTE : rejected ? WXQR_REJECTED_NOTE : null,
+    wechatQrLive: passed ?? null
+  };
+}
 
 async function ensureCard(db: Db, contactId: string) {
   await db.query(`INSERT INTO member_cards (contact_id) VALUES ($1) ON CONFLICT (contact_id) DO NOTHING`, [contactId]);
@@ -51,7 +89,7 @@ async function ensureCard(db: Db, contactId: string) {
     token: string; company: string | null; title: string | null; intro: string | null; wechat_id: string | null;
     show_phone: boolean; show_email: boolean; show_wechat: boolean; hidden_at: Date | null; hidden_reason: string | null;
     template: string; name_en: string | null; company_en: string | null; title_en: string | null; industry: string | null; project_photo_url: string | null;
-    website: string | null; show_website: boolean; show_region: boolean; address: string | null; show_address: boolean; logo_url: string | null;
+    website: string | null; show_website: boolean; show_region: boolean; address: string | null; show_address: boolean; logo_url: string | null; wechat_qr_url: string | null;
   }>(`SELECT token, company, title, intro, wechat_id, show_phone, show_email, show_wechat, hidden_at, hidden_reason,
              template, name_en, company_en, title_en, industry, project_photo_url, website, show_website, show_region, ${CARD_LIB_COLS('m')}
         FROM member_cards m WHERE contact_id = $1`, [contactId]);
@@ -94,7 +132,7 @@ export async function myCard(contactId: string) {
   const status = await statusOf(pool, contactId);
   // 指令 36：还在检测的新头像 / logo / 项目照片，本人看新图（别人看到的还是原来那张）；imageChecking 是新字段，老小程序不认也不出错
   const ov = await ownerOverlay(contactId).catch(() => ({} as Awaited<ReturnType<typeof ownerOverlay>>));
-  const checking = (['avatar', 'logo', 'card_photo'] as const).filter((k) => ov[k]);
+  const checking = (['avatar', 'logo', 'card_photo', 'card_wxqr'] as const).filter((k) => ov[k]);
   return {
     imageChecking: checking.length ? { items: checking, note: CHECKING_SLOT_NOTE } : null,
     token: card.token,
@@ -126,7 +164,10 @@ export async function myCard(contactId: string) {
     address: card.address, showAddress: card.show_address, logoUrl: ov.logo ?? card.logo_url,
     tierName: status.isMember ? tierBadge(status) : null,
     // 1.4.1 找人：让商会里的人能搜到我（null = 还没问过）
-    searchable: await cardSearchable(contactId)
+    searchable: await cardSearchable(contactId),
+    // 1.7.2：我的微信二维码（选填）。wechatQrUrl 本人看（检测中的新图也显示）；wechatQrLive = 名片上现在画的那张（别人看到的）
+    wechatQrEnabled: await wechatQrReady(),
+    ...(await wechatQrOwnerState(contactId, card.wechat_qr_url ?? null, ov.card_wxqr))
   };
 }
 
@@ -214,6 +255,11 @@ export async function updateMyCard(contactId: string, b: Record<string, unknown>
       await pool.query(`UPDATE image_checks SET status = 'superseded', decided_at = now(), decided_by = 'cleared' WHERE target = $1 AND status = 'pending'`, [`${kind}:${contactId}`]).catch(() => undefined);
     }
   }
+  // 1.7.2：删掉个人微信二维码（只能删；换图走上传接口 /api/v1/me/card/photo?kind=wxqr，过了检测才上名片）
+  if ((b.wechatQrUrl === null || b.wechatQrUrl === '') && (await wechatQrReady())) {
+    await pool.query(`UPDATE image_checks SET status = 'superseded', decided_at = now(), decided_by = 'cleared' WHERE target = $1 AND status = 'pending'`, [`card_wxqr:${contactId}`]);
+    await pool.query(`UPDATE member_cards SET wechat_qr_url = NULL, content_updated_at = now(), updated_at = now() WHERE contact_id = $1`, [contactId]);
+  }
   if (b.address !== undefined || b.logoUrl !== undefined || typeof b.showAddress === 'boolean') {
     await pool.query(
       `UPDATE member_cards SET
@@ -300,7 +346,7 @@ export async function publicCard(token: string) {
     show_phone: boolean; show_email: boolean; show_wechat: boolean; name: string; avatar_url: string | null; role_sub: string | null; member_no: number; hidden_at: Date | null;
     template: string; name_en: string | null; company_en: string | null; title_en: string | null; industry: string | null; project_photo_url: string | null;
     website: string | null; show_website: boolean; show_region: boolean; region_self: string | null;
-    address: string | null; show_address: boolean; logo_url: string | null;
+    address: string | null; show_address: boolean; logo_url: string | null; wechat_qr_url: string | null;
   }>(
     `SELECT m.contact_id, m.company, m.title, m.intro, m.wechat_id, m.show_phone, m.show_email, m.show_wechat,
             m.template, m.name_en, m.company_en, m.title_en, m.industry, m.project_photo_url, m.website, m.show_website, m.show_region, ${CARD_LIB_COLS('m')},
@@ -332,6 +378,8 @@ export async function publicCard(token: string) {
     badge: tierBadge(st),
     template: r.template, nameEn: r.name_en, companyEn: r.company_en, titleEn: r.title_en, industry: r.industry, projectPhotoUrl: r.project_photo_url,
     address: r.show_address ? r.address : null, logoUrl: r.logo_url,
+    // 1.7.2：名片主人自己的微信二维码（只有检测通过的才会写进这一列；没传 = null，名片上不画任何码）
+    wechatQrUrl: r.wechat_qr_url || null,
     tierName: st.isMember ? tierBadge(st) : null,
     checkedAt: new Date().toISOString()
   };

@@ -3,16 +3,15 @@
  * 卡面 1.7:1，四个模板（深蓝金商务 / 简约白 / 中英双语 / 地产项目）信息结构完全一致，只换底色、字体色和装饰：
  *   左上 SAREC + 等级徽标（金色）；右上 商会名（中英双语模板用英文）；
  *   中部 姓名（有中文名：中文在上、英文在下；英文名用衬线体）→ 职务 · 公司 → 行业（灰金小字）；
- *   金色细分隔线；底部左 联系方式（图标 + 文字，最多 4 行，只显示本人填了且公开的）；底部右 小程序码 + “扫码存入名片夹”。
+ *   金色细分隔线；底部左 联系方式（图标 + 文字，最多 4 行，只显示本人填了且公开的）；底部右 名片主人自己的微信码 + “扫码加我微信”（1.7.2 指令 106-4：没传 / 没通过检测就不画码，右栏整块收起）。
  * GET ?tpl= 预览别的模板；?own=1 本人看（资料没填时卡面中部显示引导）；?fmt=share 转发用 5:4 图（卡面居中）。
- * 二维码：微信返回的小程序码先转成标准 PNG 再画（真机白方块的修正）；生成失败时画提示，不留白块。
+ * 二维码：先转成标准 PNG 再画（真机白方块的修正）；取不到图时当没有码，不留白块。
  */
 import { ImageResponse } from 'next/og';
-import sharp from 'sharp';
-import { cardCodePng, publicCard } from '@/lib/crm/cards';
+import { publicCard } from '@/lib/crm/cards';
 import { CrmError } from '@/lib/crm/events';
 import { handler } from '@/lib/crm/http';
-import { cardImage } from '@/lib/cardtpl/serve';
+import { cardImage, wxQrDataUri } from '@/lib/cardtpl/serve';
 import { dataUri, ogFonts } from '@/lib/og/fonts';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -42,18 +41,6 @@ function Icon({ kind, color, size }: { kind: string; color: string; size: number
   if (kind === 'email') return <svg {...p}><rect x="2.5" y="5" width="19" height="14" rx="2" /><path d="M3 6.5l9 6.5 9-6.5" /></svg>;
   if (kind === 'web') return <svg {...p}><circle cx="12" cy="12" r="9.5" /><path d="M2.5 12h19M12 2.5c2.6 2.8 3.9 6 3.9 9.5S14.6 18.7 12 21.5C9.4 18.7 8.1 15.5 8.1 12S9.4 5.3 12 2.5z" /></svg>;
   return <svg {...p}><path d="M12 21.5s-7-6.2-7-11.5a7 7 0 0 1 14 0c0 5.3-7 11.5-7 11.5z" /><circle cx="12" cy="10" r="2.5" /></svg>;
-}
-
-async function qrDataUri(token: string): Promise<string | null> {
-  try {
-    const raw = await cardCodePng(token);
-    // 微信小程序码转成 8 位 RGB 标准 PNG、白底，避免卡面里解不出来变成白块
-    const png = await sharp(raw).flatten({ background: '#FFFFFF' }).resize(480, 480, { fit: 'contain', background: '#FFFFFF' }).png({ palette: false }).toBuffer();
-    return `data:image/png;base64,${png.toString('base64')}`;
-  } catch (e) {
-    console.log(`[card-image] qr failed token=${token.slice(0, 6)} ${(e as Error).message}`);
-    return null;
-  }
 }
 
 // 名片模板库上线后：默认走服务器出图（105 款）；出图失败时退回下面原来的画法，保证名片总能显示
@@ -86,7 +73,7 @@ const legacyGet = handler(async (req: Request, { params }: { params: { token: st
   const own = sp.get('own') === '1';
   const share = sp.get('fmt') === 'share';
   const t = THEMES[tpl];
-  const [qr, photo] = await Promise.all([qrDataUri(token), tpl === 'estate' ? dataUri(c.projectPhotoUrl) : Promise.resolve(null)]);
+  const [qr, photo] = await Promise.all([wxQrDataUri(c.wechatQrUrl), tpl === 'estate' ? dataUri(c.projectPhotoUrl) : Promise.resolve(null)]);
 
   // 姓名：有中文名则中文在上、英文在下；只有英文名就用衬线体
   const cn = hasCjk(c.name) ? c.name : null;
@@ -104,7 +91,7 @@ const legacyGet = handler(async (req: Request, { params }: { params: { token: st
   // 地区来自“我的”里选的常住地区，不算本人在名片上填过的资料
   const empty = !c.company && !c.title && !contacts.some(([kind]) => kind !== 'pin');
   const guide = own && empty ? '点右上角「编辑资料」填写公司、职务和联系方式' : '';
-  const text = ['SAREC', c.badge, t.org, cn, en, role, industry, contacts.map((x) => x[1]).join(''), guide, '扫码存入名片夹二维码生成中请稍后刷新'].join('');
+  const text = ['SAREC', c.badge, t.org, cn, en, role, industry, contacts.map((x) => x[1]).join(''), guide, '扫码加我微信'].join('');
   const fonts = await ogFonts(text);
 
   const k = share ? 0.9 : 1; // 转发图里卡面缩到 90%
@@ -158,16 +145,14 @@ const legacyGet = handler(async (req: Request, { params }: { params: { token: st
               <div style={{ display: 'flex', height: z(2), width: '70%', background: t.line, marginTop: z(22) }} />
             )}
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end' }}>
-            {qr ? (
+          {qr ? (
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end' }}>
               <div style={{ display: 'flex', background: '#FFFFFF', padding: z(8), borderRadius: z(10) }}>
                 <img src={qr} width={QR - z(16)} height={QR - z(16)} />
               </div>
-            ) : (
-              <div style={{ display: 'flex', width: QR, height: QR, borderRadius: z(10), border: `${z(2)}px dashed ${t.line}`, alignItems: 'center', justifyContent: 'center', textAlign: 'center', fontSize: z(22), color: t.sub, fontFamily: 'Sans', padding: z(20) }}>二维码生成中，请稍后刷新</div>
-            )}
-            <div style={{ display: 'flex', fontSize: z(22), color: t.sub, marginTop: z(8), fontFamily: 'Sans' }}>扫码存入名片夹</div>
-          </div>
+              <div style={{ display: 'flex', fontSize: z(22), color: t.sub, marginTop: z(8), fontFamily: 'Sans' }}>扫码加我微信</div>
+            </div>
+          ) : null}
         </div>
       </div>
     </div>
