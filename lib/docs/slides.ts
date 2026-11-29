@@ -1,21 +1,24 @@
 /**
- * 指令 103 / 104「讲座课件」：每场讲座的课件挂到活动上，大家能看、能下、能转发。不加迁移，用现有表：
+ * 指令 103 / 104「讲座课件」：每场讲座的课件挂到活动上，大家能看、能下、能转发。
  * - 课件就是 chamber_docs 里挂了 event_id 的那份（后台「内容 › 商会资料」同一张表），默认所有人能看能下（audience = all），
  *   每份保留「仅会员看完整版」开关（audience = members，口径不变：注册用户看前几页、不给 PDF）。
- * - 原稿 / 手机版 / 小程序码 / 上传时间记在 crm_settings.doc_files（{ [docId]: { full, fullBytes, qr, channel, at } }）：
+ * - 1.7.2（迁移 0057）：原稿 / 手机版 / 小程序码 / 渠道 / 上传时间记在 lecture_slides（每份一行，资料删了自动删）；
  *   chamber_docs.pdf_url = 手机版（压缩过、最后加了扫码页），原稿留给电脑下载。
+ *   1.7.1 时这些存在 crm_settings.doc_files / slides_skip，0057 已搬进新表；旧键留底不删，代码不再读写。
+ *   （0057 还没跑的库：读的时候退回读旧键，不报错；写要等 0057 跑完。）
  * - 小程序码用渠道码那一套：channels 表一条「课件·标题」（note = doc:<id>），码进这份课件页并带 channel，扫码人数在「渠道码」里看。
  *   测试站没配微信时出测试码（SAREC-TEST:…），和渠道码一样。
- * - 讲座结束 2 小时后、14 天内还没挂课件 → 工作台「今天」出「上传这场的课件」；点「这场没有课件」记在 crm_settings.slides_skip，不再提醒。
+ * - 讲座结束 2 小时后、14 天内还没挂课件 → 工作台「今天」出「上传这场的课件」；点「这场没有课件」记在 lecture_slides_skips，不再提醒。
  * - 上传后看板自动出「11/27 讲座课件已上传 · 可下载」（board.ts 的 docs_new，7 天后撤，后台看板开关能关）。
- * 订阅消息「讲座课件已上传」这次没做：event_reminder_subs.kind 有 CHECK 约束，加新种类要迁移，另外要在公众平台申请新模板（见交付文档）。
+ * - 1.7.2 指令 105-3：课件公开后给这场报了名 / 签到、并订阅了「讲座后把课件发给我」（event_reminder_subs.kind = slides）的人发一次订阅消息，
+ *   见 ./slidesNotify.ts。
  */
 import { randomUUID } from 'node:crypto';
 import { del, list, put } from '@vercel/blob';
 import QRCode from 'qrcode';
 import { getPool } from '@/lib/db/client';
 import { CrmError } from '@/lib/crm/events';
-import { getSetting, setSetting } from '@/lib/crm/orders';
+import { getSetting } from '@/lib/crm/orders';
 import { BLOB_PREFIX, blobConfigured } from '@/lib/crm/photos';
 import { createChannel } from '@/lib/crm/channels';
 import { wxConfigured } from '@/lib/crm/wechat';
@@ -23,26 +26,76 @@ import type { Staff } from '@/lib/crm/auth';
 import { processPdf, siteFileUrl, type DocRow } from './service';
 import { appendQrPage, mobilePdf } from './lecturePdf';
 
+/** 1.7.1 的旧存法（0057 搬完后只在新表还没建时退回去读） */
 export const FILES_KEY = 'doc_files';
 export const SKIP_KEY = 'slides_skip';
-export type DocFiles = { full?: string; fullBytes?: number; qr?: string; channel?: string; at?: string; compressed?: boolean };
+export type DocFiles = { full?: string; fullBytes?: number; mobile?: string; mobileBytes?: number; qr?: string; channel?: string; at?: string; by?: string; compressed?: boolean };
 const TZ = 'America/Los_Angeles';
+/** 表还没建（0057 没跑） */
+const noTable = (e: unknown) => (e as { code?: string })?.code === '42P01';
+
+type FileRow = { doc_id: string; full_url: string | null; full_bytes: string | null; mobile_url: string | null; mobile_bytes: string | null; qr_url: string | null; channel_code: string | null; uploaded_at: Date | null; uploaded_by: string | null; compressed: boolean };
+const toFiles = (r: FileRow): DocFiles => ({
+  full: r.full_url ?? undefined, fullBytes: r.full_bytes == null ? undefined : Number(r.full_bytes),
+  mobile: r.mobile_url ?? undefined, mobileBytes: r.mobile_bytes == null ? undefined : Number(r.mobile_bytes),
+  qr: r.qr_url ?? undefined, channel: r.channel_code ?? undefined, at: r.uploaded_at ? new Date(r.uploaded_at).toISOString() : undefined,
+  by: r.uploaded_by ?? undefined, compressed: r.compressed
+});
+async function legacyFiles(): Promise<Record<string, DocFiles>> {
+  const v = await getSetting<Record<string, DocFiles>>(getPool(), FILES_KEY, {});
+  return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+}
 
 export async function docFilesAll(): Promise<Record<string, DocFiles>> {
-  const v = await getSetting<Record<string, DocFiles>>(getPool(), FILES_KEY, {});
-  return v && typeof v === 'object' ? v : {};
+  try {
+    const { rows } = await getPool().query<FileRow>(`SELECT * FROM lecture_slides`);
+    return Object.fromEntries(rows.map((r) => [r.doc_id, toFiles(r)]));
+  } catch (e) {
+    if (noTable(e)) return legacyFiles();
+    throw e;
+  }
 }
 export async function docFiles(id: string): Promise<DocFiles> {
-  return (await docFilesAll())[id] ?? {};
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return {};
+  try {
+    const { rows } = await getPool().query<FileRow>(`SELECT * FROM lecture_slides WHERE doc_id = $1`, [id]);
+    return rows[0] ? toFiles(rows[0]) : {};
+  } catch (e) {
+    if (noTable(e)) return (await legacyFiles())[id] ?? {};
+    throw e;
+  }
 }
+/** 写一份课件的记录：只改传进来的字段，其余保留（资料删了，这行跟着删：外键 ON DELETE CASCADE） */
 async function setDocFiles(id: string, patch: DocFiles, by: string) {
-  const all = await docFilesAll();
-  all[id] = { ...(all[id] ?? {}), ...patch };
-  // 删掉的资料顺手清掉
-  const { rows } = await getPool().query<{ id: string }>(`SELECT id::text FROM chamber_docs WHERE id = ANY($1::uuid[])`, [Object.keys(all)]);
-  const alive = new Set(rows.map((r) => r.id));
-  for (const k of Object.keys(all)) if (!alive.has(k)) delete all[k];
-  await setSetting(getPool(), FILES_KEY, all, by);
+  await getPool().query(
+    `INSERT INTO lecture_slides (doc_id, full_url, full_bytes, mobile_url, mobile_bytes, compressed, qr_url, channel_code, uploaded_at, uploaded_by)
+     VALUES ($1, $2, $3, $4, $5, COALESCE($6, false), $7, $8, $9, $10)
+     ON CONFLICT (doc_id) DO UPDATE SET
+       full_url = COALESCE(EXCLUDED.full_url, lecture_slides.full_url),
+       full_bytes = COALESCE(EXCLUDED.full_bytes, lecture_slides.full_bytes),
+       mobile_url = COALESCE(EXCLUDED.mobile_url, lecture_slides.mobile_url),
+       mobile_bytes = COALESCE(EXCLUDED.mobile_bytes, lecture_slides.mobile_bytes),
+       compressed = COALESCE($6, lecture_slides.compressed),
+       qr_url = COALESCE(EXCLUDED.qr_url, lecture_slides.qr_url),
+       channel_code = COALESCE(EXCLUDED.channel_code, lecture_slides.channel_code),
+       uploaded_at = COALESCE(EXCLUDED.uploaded_at, lecture_slides.uploaded_at),
+       uploaded_by = COALESCE(EXCLUDED.uploaded_by, lecture_slides.uploaded_by),
+       updated_at = now()`,
+    [id, patch.full ?? null, patch.fullBytes ?? null, patch.mobile ?? null, patch.mobileBytes ?? null, typeof patch.compressed === 'boolean' ? patch.compressed : null,
+     patch.qr ?? null, patch.channel ?? null, patch.at ?? null, patch.at ? by : null]
+  );
+}
+
+/** 点过「这场没有课件」的活动 id */
+async function skippedEvents(): Promise<string[]> {
+  try {
+    const { rows } = await getPool().query<{ id: string }>(`SELECT event_id::text AS id FROM lecture_slides_skips`);
+    return rows.map((r) => r.id);
+  } catch (e) {
+    if (!noTable(e)) throw e;
+    const v = await getSetting<string[]>(getPool(), SKIP_KEY, []);
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  }
 }
 
 const cut = (s: string, n: number) => (Array.from(s).length > n ? Array.from(s).slice(0, n - 1).join('') + '…' : s);
@@ -108,7 +161,7 @@ export async function processLecture(doc: DocRow, pdf: Buffer, fullUrl: string, 
   }
   const mobileUrl = (await put(`${BLOB_PREFIX}/docs/${doc.id}/${randomUUID().slice(0, 8)}-mobile.pdf`, mobile, { access: 'public', contentType: 'application/pdf', addRandomSuffix: false })).url;
   const out = await processPdf(doc.id, mobile, mobileUrl);
-  await setDocFiles(doc.id, { full: fullUrl, fullBytes: pdf.length, at: new Date().toISOString(), compressed: m.compressed }, actor);
+  await setDocFiles(doc.id, { full: fullUrl, fullBytes: pdf.length, mobile: mobileUrl, mobileBytes: mobile.length, at: new Date().toISOString(), compressed: m.compressed }, actor);
   return { doc: out, notes };
 }
 
@@ -150,14 +203,14 @@ export async function eventSlides(eventId: string, base: string) {
   const e = await eventById(eventId);
   const { rows } = await getPool().query<DocRow>(`SELECT * FROM chamber_docs WHERE event_id = $1 ORDER BY created_at`, [eventId]);
   const files = await docFilesAll();
-  const skip = await getSetting<string[]>(getPool(), SKIP_KEY, []);
+  const skip = await skippedEvents();
   const docs: SlideItem[] = rows.map((d) => ({
     id: d.id, slug: d.slug, title: d.title, isPublic: d.is_public, audience: d.audience === 'members' ? 'members' : 'all', pageCount: d.pages.length,
     pdfBytes: d.pdf_bytes, fullBytes: files[d.id]?.fullBytes ?? null, qrUrl: d.pages.length ? `/api/v1/staff/docs/${d.id}/qr` : null,
     pdfUrl: siteFileUrl(d.pdf_url, base), fullUrl: siteFileUrl(files[d.id]?.full ?? null, base), redFlags: d.red_flags, textReadable: d.text_readable, createdAt: new Date(d.created_at).toISOString()
   }));
   return {
-    event: { id: e.id, slug: e.slug, title: e.title, startsAt: new Date(e.starts_at).toISOString(), ended: endOf(e).getTime() < Date.now(), skipped: Array.isArray(skip) && skip.includes(e.id) },
+    event: { id: e.id, slug: e.slug, title: e.title, startsAt: new Date(e.starts_at).toISOString(), ended: endOf(e).getTime() < Date.now(), skipped: skip.includes(e.id) },
     docs
   };
 }
@@ -185,10 +238,13 @@ export async function uploadSlides(s: Staff, eventId: string, pdf: Buffer, fullU
     const { rows: fin } = await db.query<DocRow>(`UPDATE chamber_docs SET is_public = $2, updated_at = now() WHERE id = $1 RETURNING *`, [doc.id, pub]);
     (await import('@/lib/crm/board')).clearBoardCache();
     const fl = fin[0].red_flags;
+    // 105-3：公开了就给订阅了「讲座后把课件发给我」的报名者发（没配模板 = 不发）
+    const nt = pub ? await notifyAfterPublish(eventId) : null;
     const message = [
       `课件已${pub ? '上传并公开' : '上传（还没公开）'}：${fin[0].pages.length} 页。`,
       r.notes.length ? r.notes.join('；') + '。' : '',
       pub ? '小程序活动页、「讲座课件」列表、看板都能看到了。' : '',
+      nt ? nt : '',
       fl.length ? `注意：这几页有可能影响小程序审核的字样（金额 / 会费 / 收益等）——${fl.map((x) => `第 ${x.page} 页：${x.words.join('、')}`).join('；')}。要撤下就点「先不公开」。` : '',
       fin[0].text_readable === false ? '这份是图片做的 PDF，系统读不到字，请自己翻一遍有没有金额、会费、收款方式、收益承诺。' : ''
     ].filter(Boolean).join('');
@@ -211,20 +267,39 @@ export async function updateSlide(eventId: string, docId: string, b: { isPublic?
   );
   if (!rows[0]) throw new CrmError('not_found', '找不到这份课件');
   (await import('@/lib/crm/board')).clearBoardCache();
-  return rows[0];
+  const notice = b.isPublic === true && rows[0].is_public ? await notifyAfterPublish(eventId) : null;
+  return Object.assign(rows[0], { notice });
+}
+
+/** 课件公开后发订阅消息；返回给工作人员看的一句话（没人要发 / 没配模板 = null）。出错不影响上传。 */
+async function notifyAfterPublish(eventId: string): Promise<string | null> {
+  try {
+    const { notifySlides } = await import('./slidesNotify');
+    const r = await notifySlides(eventId);
+    if (!r.configured || !r.due) return null;
+    return [
+      r.sent ? `已给 ${r.sent} 位订阅了「讲座后把课件发给我」的报名者发了通知。` : '',
+      r.failed ? `${r.failed} 条通知没发出去。` : '',
+      r.blocked ? `测试站只发测试身份，${r.blocked} 位没发。` : ''
+    ].join('') || null;
+  } catch (e) {
+    console.error('[slides] notify', e instanceof Error ? e.message.slice(0, 80) : 'error');
+    return null;
+  }
 }
 
 export async function skipSlides(s: Staff, eventId: string) {
   await eventById(eventId);
-  const cur = await getSetting<string[]>(getPool(), SKIP_KEY, []);
-  const next = Array.from(new Set([...(Array.isArray(cur) ? cur : []), eventId])).slice(-200);
-  await setSetting(getPool(), SKIP_KEY, next, s.name || s.email);
+  await getPool().query(
+    `INSERT INTO lecture_slides_skips (event_id, skipped_by) VALUES ($1, $2) ON CONFLICT (event_id) DO NOTHING`,
+    [eventId, s.name || s.email]
+  );
   return { message: '好的，这场不再提醒传课件' };
 }
 
 /** 讲座结束 2 小时后、14 天内、还没挂课件、没点过「这场没有课件」的活动（工作台「今天」用） */
 export async function eventsNeedingSlides(now = new Date()) {
-  const skip = await getSetting<string[]>(getPool(), SKIP_KEY, []);
+  const skip = await skippedEvents();
   const { rows } = await getPool().query<{ id: string; title: string; starts_at: Date }>(
     `SELECT e.id, e.title, e.starts_at FROM events e
       WHERE e.is_listed AND e.event_status <> 'cancelled'
@@ -233,7 +308,7 @@ export async function eventsNeedingSlides(now = new Date()) {
         AND NOT EXISTS (SELECT 1 FROM chamber_docs d WHERE d.event_id = e.id)
         AND NOT (e.id::text = ANY($2::text[]))
       ORDER BY e.starts_at DESC LIMIT 10`,
-    [now, Array.isArray(skip) ? skip : []]
+    [now, skip]
   );
   return rows;
 }

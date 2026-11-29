@@ -148,6 +148,7 @@ function Hub({ s }: { s: StaffInfo }) {
   // 原「增长」页的输入框
   const [channels, setChannels] = useState('');
   const [topic, setTopic] = useState('');
+  const [tmplSlides, setTmplSlides] = useState('');
   const [oa, setOa] = useState('');
   const [compMax, setCompMax] = useState('2');
   const [prompts, setPrompts] = useState<Record<string, boolean>>({ enabled: true, afterRegister: true, afterPhoto: true, nextEvent: true });
@@ -175,6 +176,7 @@ function Hub({ s }: { s: StaffInfo }) {
     const st = g.settings;
     setChannels(String(st.channels_finder_id ?? ''));
     setTopic(String(st.photo_topic ?? ''));
+    setTmplSlides(typeof st.wx_tmpl_slides === 'string' ? st.wx_tmpl_slides : '');
     setOa(String(st.oa_username ?? ''));
     setCompMax(String(st.companions_max ?? 2));
     if (st.invite_prompts) setPrompts(st.invite_prompts as Record<string, boolean>);
@@ -435,6 +437,13 @@ function Hub({ s }: { s: StaffInfo }) {
                   <button className={styles.btn} onClick={() => save('oa_username', oa.trim())}>保存</button>
                 </div>
                 <p className={styles.small}>签到成功页、相册页的“关注服务号”组件在部分进入方式（群卡片、朋友圈、搜索）不显示时，改显示去服务号主页的入口。</p>
+              </Item>
+              <Item id="tmpl-slides" title="订阅消息模板：讲座课件已上传" now={typeof st.wx_tmpl_slides === 'string' && st.wx_tmpl_slides ? '已填' : '没填（小程序不显示「讲座后把课件发给我」，也不发）'} desc="东哥在微信公众平台申请到模板后，把模板 ID 贴进来。报名 / 签到成功页就会出现「讲座后把课件发给我」，课件公开后给勾了的人发一次。">
+                <div className={styles.inputRow}>
+                  <input className={styles.input} value={tmplSlides} onChange={(e) => setTmplSlides(e.target.value)} placeholder="模板 ID（公众平台 › 订阅消息 › 我的模板 › 详情）；留空 = 不发" aria-label="课件已上传模板 ID" />
+                  <button className={styles.btn} onClick={() => save('wx_tmpl_slides', tmplSlides.trim())}>保存</button>
+                </div>
+                <p className={styles.small}>只填模板 ID 就行，字段会自动对上；每人每场只发一次。</p>
               </Item>
               <Item id="committees" title="专委会与俱乐部状态" now={comms.length ? `${comms.filter((c) => c.status === 'active').length} 个已成立、${comms.filter((c) => c.status !== 'active').length} 个筹备中` : '没有'} desc="小程序里每个专委会显示“已成立”还是“筹备中”；括号里是表达意向的人数。">
                 {comms.map((c, i) => {
