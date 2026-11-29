@@ -12,6 +12,7 @@ import { saveImage, savedText } from '@/components/crm/staff/SaveImage';
 import { AiPoster } from '@/components/crm/staff/AiPoster';
 import { useHashScroll } from '@/components/crm/staff/useHashScroll';
 import { EventSlides } from '@/components/crm/staff/EventSlides';
+import { NewEventSent } from '@/components/crm/staff/NewEventNotice';
 
 type Ev = Record<string, unknown> & { id: string; slug: string; title: string; checkin_secret: string; registration_open: boolean; is_listed: boolean; event_status: string; fee_cents: number };
 type PrepRow = { event_id: string; total: number; done: number; overdue: number };
@@ -84,8 +85,11 @@ export default function StaffEventDetail({ params }: { params: { id: string } })
   const qr = useQr(link, 900);
 
   async function patch(body: Record<string, unknown>, ok: string) {
-    const r = await api(`/api/v1/staff/events/${params.id}`, { method: 'PATCH', body });
-    setMsg(r.ok ? { ok: true, text: ok } : { ok: false, text: r.message });
+    const r = await api<{ newEventNotify?: { status: string; configured: boolean; sent: number; logged: number } | null }>(`/api/v1/staff/events/${params.id}`, { method: 'PATCH', body });
+    // 1.7.2 指令 107：设为公开 = 发布，顺带说一句通知了几个人
+    const ne = r.ok ? r.data.newEventNotify : null;
+    const tail = ne && ne.status === 'done' && ne.configured ? `；新活动通知已通知 ${ne.sent + ne.logged} 人` : '';
+    setMsg(r.ok ? { ok: true, text: ok + tail } : { ok: false, text: r.message });
     load();
   }
   // 下载物料：报名小程序码（微信接口，正式版）/ 海报版 / A4 签到码
@@ -349,6 +353,8 @@ export default function StaffEventDetail({ params }: { params: { id: string } })
                     </button>
                   )}
                 </div>
+                {/* 1.7.2 指令 107：发布后「已通知 N 人」 */}
+                <NewEventSent eventId={params.id} listed={data.event.is_listed} refreshKey={String(data.event.updated_at ?? '') + String(data.event.is_listed)} />
                 {editing && (
                   <div style={{ marginTop: '1rem' }}>
                     <EventForm initial={data.event} onSaved={() => { setEditing(false); setMsg({ ok: true, text: '已保存' }); load(); }} />

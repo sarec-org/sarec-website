@@ -1,6 +1,7 @@
 /** POST /api/v1/events/:slug/subscribe { accepted: [模板ID 或 'day_before' / 'two_hours' / 'photos' / 'slides'] } —— 小程序：用户允许的活动提醒 */
 import { savePhotoSubscription, saveSubscriptions, subscribeTemplates } from '@/lib/crm/reminders';
 import { saveSlidesSubscription, slidesTemplate } from '@/lib/docs/slidesNotify';
+import { newEventTemplate } from '@/lib/crm/newEventNotify';
 import { body, handler, ok, requireContact } from '@/lib/crm/http';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -8,6 +9,12 @@ export const POST = handler(async (req: Request, { params }: { params: { slug: s
   const me = await requireContact(req);
   const b = await body<{ accepted?: unknown }>(req);
   let accepted = Array.isArray(b.accepted) ? b.accepted.filter((x): x is string => typeof x === 'string').slice(0, 5) : [];
+  // 1.7.2 指令 107：「新活动通知」不是某一场的提醒，小程序另走 /api/v1/me/new-event-notify 记次数；这里混进来了就拿掉（不重复记）
+  const ne = await newEventTemplate();
+  if (ne || accepted.includes('newEvent')) {
+    accepted = accepted.filter((a) => a !== 'newEvent' && a !== ne?.id);
+    if (!accepted.length) return ok({ saved: [], confirmSent: false });
+  }
   // 1.7.2：「讲座后把课件发给我」（slides 模板）——单独存，从 accepted 里拿掉再走下面的老逻辑
   const sl = await slidesTemplate();
   const isSlides = (a: string) => a === 'slides' || (!!sl && a === sl.id);
