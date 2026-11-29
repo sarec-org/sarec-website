@@ -149,6 +149,7 @@ function Hub({ s }: { s: StaffInfo }) {
   const [channels, setChannels] = useState('');
   const [topic, setTopic] = useState('');
   const [tmplSlides, setTmplSlides] = useState('');
+  const [tmplNewEvent, setTmplNewEvent] = useState('');
   const [oa, setOa] = useState('');
   const [compMax, setCompMax] = useState('2');
   const [prompts, setPrompts] = useState<Record<string, boolean>>({ enabled: true, afterRegister: true, afterPhoto: true, nextEvent: true });
@@ -177,6 +178,7 @@ function Hub({ s }: { s: StaffInfo }) {
     setChannels(String(st.channels_finder_id ?? ''));
     setTopic(String(st.photo_topic ?? ''));
     setTmplSlides(typeof st.wx_tmpl_slides === 'string' ? st.wx_tmpl_slides : '');
+    setTmplNewEvent(typeof st.wx_tmpl_new_event === 'string' ? st.wx_tmpl_new_event : '');
     setOa(String(st.oa_username ?? ''));
     setCompMax(String(st.companions_max ?? 2));
     if (st.invite_prompts) setPrompts(st.invite_prompts as Record<string, boolean>);
@@ -444,6 +446,13 @@ function Hub({ s }: { s: StaffInfo }) {
                   <button className={styles.btn} onClick={() => save('wx_tmpl_slides', tmplSlides.trim())}>保存</button>
                 </div>
                 <p className={styles.small}>只填模板 ID 就行，字段会自动对上；每人每场只发一次。</p>
+              </Item>
+              <Item id="tmpl-new-event" title="订阅消息模板：新活动通知" now={typeof st.wx_tmpl_new_event === 'string' && st.wx_tmpl_new_event ? '已填' : '没填（小程序不显示「有新活动通知我」，也不发）'} desc="东哥在微信公众平台申请到模板后，把模板 ID 贴进来。小程序报名 / 签到成功页、看板、活动列表、「我的」就会出现「有新活动通知我」；商会发布新活动时，按地区给攒了次数的人各发一条。">
+                <div className={styles.inputRow}>
+                  <input className={styles.input} value={tmplNewEvent} onChange={(e) => setTmplNewEvent(e.target.value)} placeholder="模板 ID（公众平台 › 订阅消息 › 我的模板 › 详情）；留空 = 不发" aria-label="新活动通知模板 ID" />
+                  <button className={styles.btn} onClick={() => save('wx_tmpl_new_event', tmplNewEvent.trim())}>保存</button>
+                </div>
+                <p className={styles.small}>只填模板 ID 就行，字段会自动对上。地区和首页一样：本地区的活动只发本地区，「所有地区」的大活动发全部；主办方的活动不发；每场每人只发一次。</p>
               </Item>
               <Item id="committees" title="专委会与俱乐部状态" now={comms.length ? `${comms.filter((c) => c.status === 'active').length} 个已成立、${comms.filter((c) => c.status !== 'active').length} 个筹备中` : '没有'} desc="小程序里每个专委会显示“已成立”还是“筹备中”；括号里是表达意向的人数。">
                 {comms.map((c, i) => {
