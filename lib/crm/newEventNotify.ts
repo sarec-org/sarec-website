@@ -14,7 +14,7 @@
  * - 模板 ID：后台「设置 › 订阅消息模板：新活动通知」（crm_settings.wx_tmpl_new_event），也认环境变量 WX_SUBSCRIBE_TEMPLATES.newEvent。
  *   没填：小程序不显示、不请求；服务器不发、不报错（这场记一行 configured=false，以后填了模板也不补发老活动）。
  * - 测试站 / 本机（VERCEL_ENV 不是 production）：一律不真发。测试身份（555-01xx / test_fixed_code_phones / 邮件白名单）
- *   记一行 status=logged 并扣次数（好走完整流程）；别人不记、不扣，只数 blocked。
+ *   以及测试机登录的 dev-openid-… 身份）记一行 status=logged 并扣次数（好走完整流程）；别人不记、不扣，只数 blocked。
  * 不打日志里的个人信息和密钥。
  */
 import { getPool } from '@/lib/db/client';
@@ -131,8 +131,9 @@ async function pushOne(tm: NewEventTmpl, openid: string, v: EventInfo) {
   if (j.errcode) throw new Error(`errcode ${j.errcode}`);
 }
 
-/** 测试站 / 本机：是不是测试身份（只有测试身份记录、扣次数） */
-async function isTestIdentity(phone: string | null, email: string | null): Promise<boolean> {
+/** 测试站 / 本机：是不是测试身份（只有测试身份记录、扣次数）。dev-openid-… 是测试站没有 AppSecret 时测试机登录出来的身份 */
+async function isTestIdentity(phone: string | null, email: string | null, openid?: string | null): Promise<boolean> {
+  if (openid && openid.startsWith('dev-openid-')) return true;
   if (phone && (await testPhoneAllowed(phone).catch(() => false))) return true;
   if (email && testRecipientAllowed(email)) return true;
   return false;
@@ -169,7 +170,7 @@ export async function previewCount(scope: Scope): Promise<{ configured: boolean;
   };
   if (!isProduction()) {
     let n = 0;
-    for (const p of people) if (await isTestIdentity(p.phone, p.email)) n++;
+    for (const p of people) if (await isTestIdentity(p.phone, p.email, p.openid)) n++;
     out.testCount = n;
   }
   return out;
@@ -222,7 +223,7 @@ export async function pushNewEvent(eventId: string, by: string): Promise<PushRes
   const { recordTouch } = await import('@/lib/crm/touch');
 
   const one = async (p: Person) => {
-    if (testSite && !(await isTestIdentity(p.phone, p.email))) {
+    if (testSite && !(await isTestIdentity(p.phone, p.email, p.openid))) {
       res.blocked++;
       return;
     }
