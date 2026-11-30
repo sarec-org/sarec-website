@@ -20,6 +20,7 @@
 import { getPool } from '@/lib/db/client';
 import { getSetting } from '@/lib/crm/orders';
 import { withWxToken, wxConfigured } from '@/lib/crm/wechat';
+import { titleRef, resolveTemplateTitle } from '@/lib/crm/wxTemplates';
 import { isProduction, testRecipientAllowed } from '@/lib/email/resend-client';
 import { testPhoneAllowed } from '@/lib/crm/testPhones';
 import { DEFAULT_REGION, promoRegions } from '@/lib/crm/regions';
@@ -36,6 +37,9 @@ export type NewEventTmpl = { id: string; fields?: Record<string, NewEventField> 
 /** 模板：后台设置优先（字符串 = 模板 ID；对象 = {id, fields}），没有再看环境变量 */
 export async function newEventTemplate(): Promise<NewEventTmpl | null> {
   const v = await getSetting<unknown>(getPool(), NEW_EVENT_TMPL_KEY, null).catch(() => null);
+  // 指令 112：设置里写的是模板标题（title:xxx），按标题向微信取完整 ID
+  const byTitle = titleRef(v);
+  if (byTitle) { const id = await resolveTemplateTitle(byTitle); return id ? { id } : null; }
   if (typeof v === 'string' && TMPL_ID_RE.test(v.trim())) return { id: v.trim() };
   if (v && typeof v === 'object' && typeof (v as NewEventTmpl).id === 'string' && TMPL_ID_RE.test((v as NewEventTmpl).id)) return v as NewEventTmpl;
   try {
@@ -99,7 +103,7 @@ export type EventInfo = { slug: string; title: string; startsAt: Date; timezone:
 export function buildData(fields: Record<string, NewEventField>, v: EventInfo): Record<string, { value: string }> {
   const tz = v.timezone || 'America/Los_Angeles';
   const text: Record<NewEventField, string> = {
-    title: v.title, place: v.place || '详见活动页', org: '中美房地产商会', note: '新活动开放报名，点开看详情', status: '报名中', kind: '商会活动', region: v.region,
+    title: v.title, place: v.place || '详见活动页', org: '中美房地产商会', note: (v.place ? v.place + ' · ' : '') + '点开报名', status: '报名中', kind: '商会活动', region: v.region,
     time: ''
   };
   const data: Record<string, { value: string }> = {};

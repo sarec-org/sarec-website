@@ -183,10 +183,10 @@ export async function updateGrowthSetting(s: Staff, key: string, value: unknown)
   }
   // 1.7.2：订阅消息模板「讲座课件已上传」的模板 ID（公众平台 › 订阅消息 › 我的模板里复制）；留空 = 不发、小程序不显示勾选
   // 1.7.2 指令 107：订阅消息模板「新活动通知」的模板 ID；留空 = 不发、小程序不显示「有新活动通知我」
-  if (key === 'wx_tmpl_new_event' && !(typeof value === 'string' && /^(|[A-Za-z0-9_-]{20,64})$/.test(value.trim()))) {
+  if (key === 'wx_tmpl_new_event' && !(typeof value === 'string' && /^(|[A-Za-z0-9_-]{20,64}|title:[^\n]{1,40})$/.test(value.trim()))) {
     throw new CrmError('bad_request', '模板 ID 是一串 40 多位的英文和数字（公众平台 › 订阅消息 › 我的模板 › 详情里复制）；留空 = 不发');
   }
-  if (key === 'wx_tmpl_slides' && !(typeof value === 'string' && /^(|[A-Za-z0-9_-]{20,64})$/.test(value.trim()))) {
+  if (key === 'wx_tmpl_slides' && !(typeof value === 'string' && /^(|[A-Za-z0-9_-]{20,64}|title:[^\n]{1,40})$/.test(value.trim()))) {
     throw new CrmError('bad_request', '模板 ID 是一串 40 多位的英文和数字（公众平台 › 订阅消息 › 我的模板 › 详情里复制）；留空 = 不发');
   }
   return withTransaction(async (db) => {
