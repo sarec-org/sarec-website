@@ -52,6 +52,7 @@ const hm = (d: string) => new Intl.DateTimeFormat('zh-CN', { timeZone: 'America/
 
 export function EventLottery({ eventId }: { eventId: string }) {
   const [d, setD] = useState<LotteryState | null>(null);
+  const [loadErr, setLoadErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [prize, setPrize] = useState('');
@@ -64,8 +65,9 @@ export function EventLottery({ eventId }: { eventId: string }) {
 
   const load = useCallback(async () => {
     const r = await api<LotteryState>(`/api/v1/staff/events/${eventId}/lottery`);
-    if (r.ok) setD(r.data);
-    else setMsg({ ok: false, text: r.message });
+    // 指令 123：读不出来也不整块消失，写清楚原因、给「再试一次」
+    if (r.ok) { setD(r.data); setLoadErr(null); }
+    else setLoadErr(r.message || '现场抽奖这会儿读不出来');
   }, [eventId]);
   useEffect(() => {
     load();
@@ -115,6 +117,10 @@ export function EventLottery({ eventId }: { eventId: string }) {
   async function draw() {
     if (!d || busy) return;
     if (!prize.trim()) return setMsg({ ok: false, text: '请先写奖品名（例如「商会定制保温杯」）' });
+    // 指令 123：没人签到 / 抽数超过可抽人数时按钮照样能点，点了说清楚
+    if (!d.checkedIn) return setMsg({ ok: false, text: '还没有人签到，签到后就能抽（客人扫门口签到码，或用「签到台」代签到）' });
+    if (count < 1) return setMsg({ ok: false, text: '抽几个至少 1 个' });
+    if (count > avail) return setMsg({ ok: false, text: avail ? `可抽只有 ${avail} 人，抽几个请改成 ${avail} 或更少` : '签到的人都中过了：关掉「中过的不再抽」就能再抽' });
     setBusy(true);
     setMsg(null);
     const r = await api<{ message: string; roundId: string }>(`/api/v1/staff/events/${eventId}/lottery`, {
@@ -164,7 +170,12 @@ export function EventLottery({ eventId }: { eventId: string }) {
       <h2 className={styles.h2}>现场抽奖 <span className={styles.small}>从本场已签到的人里抽 · 只在电脑后台用，小程序里没有</span></h2>
       <div className={styles.card} style={{ borderLeft: '3px solid var(--gold)' }}>
         {msg && <p className={msg.ok ? styles.success : styles.error}>{msg.text}</p>}
-        {!d ? (
+        {!d && loadErr ? (
+          <>
+            <p className={styles.error}>现场抽奖读不出来：{loadErr}</p>
+            <button type="button" className={`${styles.btn} ${styles.btnGhost}`} onClick={load}>再试一次</button>
+          </>
+        ) : !d ? (
           <p className={styles.small}>正在读取…</p>
         ) : !d.ready ? (
           <p className={styles.notice}>现场抽奖还没开通（数据库迁移 0061 还没跑），请联系开发。</p>
@@ -182,11 +193,13 @@ export function EventLottery({ eventId }: { eventId: string }) {
                 <button type="button" className={`${styles.btn} ${styles.btnQuiet}`} aria-label="多抽一个" disabled={count >= maxCount} onClick={() => setCount((n) => Math.min(maxCount, n + 1))}>+</button>
               </div>
             </div>
-            <p className={count > avail ? styles.error : styles.success}>
+            {!d.checkedIn ? (
+              <p className={styles.notice}>还没有人签到，签到后就能抽。可以先填好奖品、打开投屏；客人扫门口签到码（或用「签到台」代签到）后，这里的人数会跟着变。</p>
+            ) : <p className={count > avail ? styles.error : styles.success}>
               已签到 <strong>{d.checkedIn}</strong> 人，可抽 <strong>{avail}</strong> 人
               {excludePrior && d.wonBefore ? <><br /><span className={styles.small}>已中过的 {d.wonBefore} 人这轮不参加</span></> : null}
               {count > avail ? <><br />抽几个比可抽人数多，请改成 {avail} 或更少{avail ? '' : '（先等大家签到）'}</> : null}
-            </p>
+            </p>}
             <label className={styles.field} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, cursor: 'pointer' }}>
               <input type="checkbox" checked={excludePrior} onChange={(e) => setExcludePrior(e.target.checked)} style={{ width: 22, height: 22, marginTop: 2 }} />
               <span>
@@ -222,7 +235,7 @@ export function EventLottery({ eventId }: { eventId: string }) {
               <p className={styles.small} style={{ margin: '4px 0 0' }}>· 奖品：{d.defaults.claim}</p>
             </div>
             <div className={styles.btnRow}>
-              <button type="button" className={styles.btn} disabled={busy || !prize.trim() || count < 1 || count > avail} onClick={draw}>{busy ? '处理中…' : '开始抽奖'}</button>
+              <button type="button" className={styles.btn} disabled={busy} onClick={draw}>{busy ? '处理中…' : '开始抽奖'}</button>
               <button type="button" className={`${styles.btn} ${styles.btnGhost}`} onClick={openScreen}>横屏投屏（接电视 / 投影）</button>
             </div>
             <p className={styles.small}>先点「横屏投屏」，把新窗口拖到大屏、按 F 全屏；再点「开始抽奖」（或在投屏页按空格），大屏上名字滚动后停下出名单。</p>
