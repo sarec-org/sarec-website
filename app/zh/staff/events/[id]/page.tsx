@@ -13,6 +13,7 @@ import { AiPoster } from '@/components/crm/staff/AiPoster';
 import { useHashScroll } from '@/components/crm/staff/useHashScroll';
 import { EventSlides } from '@/components/crm/staff/EventSlides';
 import { NewEventSent } from '@/components/crm/staff/NewEventNotice';
+import { EventLottery } from '@/components/crm/staff/EventLottery';
 
 type Ev = Record<string, unknown> & { id: string; slug: string; title: string; checkin_secret: string; registration_open: boolean; is_listed: boolean; event_status: string; fee_cents: number };
 type PrepRow = { event_id: string; total: number; done: number; overdue: number };
@@ -283,6 +284,9 @@ export default function StaffEventDetail({ params }: { params: { id: string } })
                 </div>
               </details>
             </div>
+
+            {/* 指令 113-A / 117：现场抽奖（只在网站后台，小程序里不放） */}
+            <EventLottery eventId={params.id} />
 
             <h2 className={styles.h2} id="prep">筹备清单</h2>
             <div className={styles.card}>
