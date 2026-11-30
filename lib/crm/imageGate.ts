@@ -17,8 +17,9 @@ import { getPool } from '@/lib/db/client';
 import { mediaCheckAsync } from './contentSec';
 import { wxConfigured } from './wechat';
 
-export type SlotKind = 'avatar' | 'logo' | 'card_photo' | 'club_qr' | 'card_wxqr';
-export const SLOT_LABEL: Record<SlotKind, string> = { avatar: '头像', logo: '名片上的公司 logo', card_photo: '名片上的项目照片', club_qr: '俱乐部群二维码', card_wxqr: '名片上的个人微信二维码' };
+// 1.7.3（迁移 0060）dir_logo：会员企业名录的 logo（key = 联系人id）。不放进 SLOT_KINDS：它跟着那条登记一起在「等你处理」里放行，不在「机器拦下的」重复列
+export type SlotKind = 'avatar' | 'logo' | 'card_photo' | 'club_qr' | 'card_wxqr' | 'dir_logo';
+export const SLOT_LABEL: Record<SlotKind, string> = { avatar: '头像', logo: '名片上的公司 logo', card_photo: '名片上的项目照片', club_qr: '俱乐部群二维码', card_wxqr: '名片上的个人微信二维码', dir_logo: '会员企业名录的 logo' };
 /** 一个位置一张图的种类（后台「机器拦下的」按这个列） */
 export const SLOT_KINDS: SlotKind[] = ['avatar', 'logo', 'card_photo', 'club_qr', 'card_wxqr'];
 
@@ -298,6 +299,9 @@ export async function applyPass(id: string, by: string): Promise<boolean> {
   } else if (kind === 'card_wxqr') {
     // 1.7.2 迁移 0058：名片主人自己的微信二维码，通过了才写进名片（名片图 / 名片页才画出来）
     await pool.query(`UPDATE member_cards SET wechat_qr_url = $2, updated_at = now() WHERE contact_id = $1`, [key, r.url]);
+  } else if (kind === 'dir_logo') {
+    // 1.7.3 迁移 0060：会员企业名录的 logo，通过了才写进名录（名录本身上不上架另由工作人员放行）
+    await pool.query(`UPDATE member_directory SET logo_url = $2, updated_at = now() WHERE contact_id = $1`, [key, r.url]);
   } else if (kind === 'club_qr') {
     const exp = typeof r.meta?.expires === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.meta.expires) ? r.meta.expires : new Date(Date.now() + 7 * 86400e3).toISOString().slice(0, 10);
     await pool.query(`UPDATE clubs SET group_qr_url = $2, group_qr_expires = $3, updated_at = now() WHERE key = $1`, [key, r.url, exp]);
