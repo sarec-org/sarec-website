@@ -178,7 +178,7 @@ export function EventLottery({ eventId }: { eventId: string }) {
               <span className={styles.label}>抽几个</span>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <button type="button" className={`${styles.btn} ${styles.btnQuiet}`} aria-label="少抽一个" disabled={count <= 1} onClick={() => setCount((n) => Math.max(1, n - 1))}>−</button>
-                <input aria-label="抽几个" className={styles.input} style={{ width: 80, textAlign: 'center' }} inputMode="numeric" value={count} onChange={(e) => setCount(Math.max(1, Math.min(50, Math.floor(Number(e.target.value.replace(/\D/g, '')) || 1))))} />
+                <input aria-label="抽几个" className={styles.input} style={{ width: 80, textAlign: 'center' }} inputMode="numeric" value={count || ''} placeholder="1" onChange={(e) => setCount(Math.min(50, Math.floor(Number(e.target.value.replace(/\D/g, '')) || 0)))} onBlur={() => setCount((n) => Math.max(1, n))} />
                 <button type="button" className={`${styles.btn} ${styles.btnQuiet}`} aria-label="多抽一个" disabled={count >= maxCount} onClick={() => setCount((n) => Math.min(maxCount, n + 1))}>+</button>
               </div>
             </div>
@@ -222,7 +222,7 @@ export function EventLottery({ eventId }: { eventId: string }) {
               <p className={styles.small} style={{ margin: '4px 0 0' }}>· 奖品：{d.defaults.claim}</p>
             </div>
             <div className={styles.btnRow}>
-              <button type="button" className={styles.btn} disabled={busy || !prize.trim() || count > avail} onClick={draw}>{busy ? '处理中…' : '开始抽奖'}</button>
+              <button type="button" className={styles.btn} disabled={busy || !prize.trim() || count < 1 || count > avail} onClick={draw}>{busy ? '处理中…' : '开始抽奖'}</button>
               <button type="button" className={`${styles.btn} ${styles.btnGhost}`} onClick={openScreen}>横屏投屏（接电视 / 投影）</button>
             </div>
             <p className={styles.small}>先点「横屏投屏」，把新窗口拖到大屏、按 F 全屏；再点「开始抽奖」（或在投屏页按空格），大屏上名字滚动后停下出名单。</p>
