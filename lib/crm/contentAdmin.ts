@@ -7,9 +7,10 @@ import { getPool } from '@/lib/db/client';
 import { CrmError } from './events';
 import type { Staff } from './auth';
 import { applyPass, gateReady, passTarget, rejectTarget, SLOT_KINDS, SLOT_LABEL, type SlotKind } from './imageGate';
+import { isOrgKind, loadOrgItem, orgContentAction } from './orgReports';
 
 export type Item = {
-  kind: 'meetup' | 'profile' | 'project' | 'photo' | 'card' | 'image';
+  kind: 'meetup' | 'profile' | 'project' | 'photo' | 'card' | 'image' | 'org_event' | 'jielong';
   id: string;
   ownerId: string | null;
   owner: string | null;
@@ -24,7 +25,7 @@ export type Item = {
   reports?: { id: string; reason: string; detail: string | null; reporter: string | null; at: Date }[];
 };
 
-const KIND_LABEL: Record<Item['kind'], string> = { meetup: '组局', profile: '个人主页', project: '项目 / 案例', photo: '相册照片', card: '电子名片', image: '图片' };
+const KIND_LABEL: Record<Item['kind'], string> = { meetup: '组局', profile: '个人主页', project: '项目 / 案例', photo: '相册照片', card: '电子名片', image: '图片', org_event: '主办方活动', jielong: '报名接龙' };
 export { KIND_LABEL };
 
 async function log(actor: string, kind: string, targetId: string, action: string, note?: string | null) {
@@ -78,6 +79,8 @@ async function loadItem(kind: string, id: string): Promise<Item | null> {
       text: null, images: [r.url], state: r.status === 'pending' ? 'machine' : r.status === 'pass' ? 'live' : 'down', note: r.note, at: r.created_at, ...(r.status === 'pending' ? { checking: true } : {})
     };
   }
+  // 指令 114 / 117：主办方活动、报名接龙被举报也进「被举报的」和「等你处理」（lib/crm/orgReports.ts）
+  if (isOrgKind(kind)) return loadOrgItem(kind, id);
   return null;
 }
 
@@ -169,6 +172,7 @@ export async function contentBoard(tab: string) {
 
 /** 下架 / 恢复 / 禁止此人 / 举报不用处理 */
 export async function contentAction(s: Staff, b: { kind?: string; id?: string; action?: string; reason?: string; what?: string }) {
+  if (isOrgKind(String(b.kind ?? ''))) return orgContentAction(s, b); // 主办方活动 / 报名接龙：下架走主办方后台那套（lib/crm/orgReports.ts）
   const pool = getPool();
   const actor = s.name || s.email;
   const kind = String(b.kind ?? '') as Item['kind'];
