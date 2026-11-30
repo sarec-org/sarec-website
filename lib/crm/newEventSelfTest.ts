@@ -124,7 +124,8 @@ export async function sendSelfTest(s: Staff): Promise<SelfTestResult> {
          FROM crm_audit_log
         WHERE action = '${SELF_TEST_ACTION}' AND created_at > now() - make_interval(mins => $3)
           AND (target_id = $1 OR after_value->>'staff' = $2)
-          AND coalesce(after_value->>'status', '') <> 'blocked'
+          -- 指令 119-a：只有真发出去的（sent）才占 10 分钟；正在发的（pending）只挡 1 分钟防连点；没发成的（failed / skipped / blocked）不占
+          AND (after_value->>'status' IN ('sent', 'logged') OR (after_value->>'status' = 'pending' AND created_at > now() - interval '1 minute'))
         ORDER BY created_at DESC LIMIT 1`,
       [t.contact_id, s.email.toLowerCase(), SELF_TEST_WINDOW_MIN]
     );
