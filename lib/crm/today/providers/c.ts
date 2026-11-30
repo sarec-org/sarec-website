@@ -5,7 +5,8 @@
 import { getPool } from '@/lib/db/client';
 import { laToday } from '@/lib/laDate';
 import { realContact, realContactId } from '../../accountKind';
-import { PRIORITY, type TodayContext, type TodayItem, type TodayLive, type TodayLiveProvider, type TodayProvider } from '../types';
+import { PRIORITY, type TodayAction, type TodayContext, type TodayItem, type TodayLive, type TodayLiveProvider, type TodayProvider } from '../types';
+import { CARD_SEC_REASON, cardPendingSql } from '../../cardModeration';
 
 const fmtDay = (d: Date | string) => new Intl.DateTimeFormat('zh-CN', { timeZone: 'America/Los_Angeles', month: 'numeric', day: 'numeric' }).format(new Date(d));
 const fmtTime = (d: Date | string) => new Intl.DateTimeFormat('zh-CN', { timeZone: 'America/Los_Angeles', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(d));
@@ -99,14 +100,37 @@ async function reviews(): Promise<TodayItem[]> {
     suggestion: '看一眼，合适的点通过，不合适的点不通过。', href: '/zh/staff/cards?tab=photos',
     actions: [{ type: 'link', label: '去审照片', href: '/zh/staff/cards?tab=photos', primary: true }]
   });
-  const { rows: cd } = await pool.query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM member_cards m JOIN contacts c ON c.id = m.contact_id
-      WHERE m.hidden_at IS NULL AND m.content_updated_at IS NOT NULL AND (m.reviewed_at IS NULL OR m.reviewed_at < m.content_updated_at) AND ${realContact('c')}`
-  ).catch(() => ({ rows: [{ n: 0 }] }));
-  if (cd[0]?.n) out.push({
-    kind: 'media_review', id: 'media_review:cards', priority: PRIORITY.review + 31, title: `${cd[0].n} 张电子名片待审`,
-    suggestion: '名片文字或头像改过，看一眼没问题点通过。', href: '/zh/staff/cards',
-    actions: [{ type: 'link', label: '去审名片', href: '/zh/staff/cards', primary: true }]
+  // 指令 114 先发后管：只列机器拿不准的名片（检测通过的直接生效，不进来），一张一条，按钮就在卡片上
+  type CardRow = { contact_id: string; name: string | null; company: string | null; title: string | null; intro: string | null; sec_check: string | null; content_updated_at: Date };
+  const { rows: cd } = await pool.query<CardRow>(
+    `SELECT m.contact_id, NULLIF(c.name, '微信用户') AS name, m.company, m.title, m.intro, m.sec_check, m.content_updated_at
+       FROM member_cards m JOIN contacts c ON c.id = m.contact_id
+      WHERE ${cardPendingSql('m')} AND ${realContact('c')}
+      ORDER BY m.content_updated_at LIMIT 9`
+  ).catch(() => ({ rows: [] as CardRow[] }));
+  const recheck: TodayAction = { type: 'post', label: '重新检测待审的名片', endpoint: '/api/v1/staff/cards', body: { action: 'recheck_pending' }, done: '已重新检测，过的已放行' };
+  for (const r of cd.slice(0, 8)) {
+    const text = [r.company, r.title, r.intro].filter(Boolean).join(' · ');
+    out.push({
+      kind: 'media_review', id: `media_review:card:${r.contact_id}`, priority: PRIORITY.review + 31,
+      title: `${r.name ?? 'SAREC 用户'} 的电子名片请看一眼`,
+      suggestion: `${CARD_SEC_REASON[r.sec_check ?? ''] ?? '微信没检测上'}。名片现在照常显示；没问题点“没问题”，不合适点“下架”，也可以点“重新检测”。`,
+      detail: text ? (text.length > 120 ? text.slice(0, 120) + '…' : text) : undefined,
+      href: '/zh/staff/cards',
+      tags: ['待审核'],
+      at: new Date(r.content_updated_at).toISOString(),
+      actions: [
+        { type: 'post', label: '没问题', endpoint: '/api/v1/staff/cards', body: { contactId: r.contact_id, action: 'approve' }, done: '好的，不再提醒', primary: true },
+        { type: 'post', label: '下架', endpoint: '/api/v1/staff/cards', body: { contactId: r.contact_id, action: 'hide', reason: '内容不合适' }, confirm: '下架后别人打开这张名片会显示“已下架”（在「名片审核 › 已下架」里能恢复）。确定下架？', done: '已下架', danger: true },
+        recheck,
+        { type: 'link', label: '看一眼', href: '/zh/staff/cards' }
+      ]
+    });
+  }
+  if (cd.length > 8) out.push({
+    kind: 'media_review', id: 'media_review:cards', priority: PRIORITY.review + 32, title: '还有更多电子名片请看一眼',
+    suggestion: '微信没检测上的名片较多，先点“重新检测待审的名片”，剩下的去名片审核页看。', href: '/zh/staff/cards',
+    actions: [recheck, { type: 'link', label: '去名片审核', href: '/zh/staff/cards', primary: true }]
   });
   return out;
 }

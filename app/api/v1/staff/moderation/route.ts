@@ -5,6 +5,7 @@
  */
 import { getPool } from '@/lib/db/client';
 import { contentBoard } from '@/lib/crm/contentAdmin';
+import { cardPendingSql } from '@/lib/crm/cardModeration';
 import { handler, ok, requireStaff } from '@/lib/crm/http';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -25,7 +26,7 @@ export const GET = handler(async (req: Request) => {
     n(`SELECT count(DISTINCT (kind, target_id))::int AS n FROM ugc_reports WHERE status = 'open'`),
     board('machine'),
     board('down'),
-    n(`SELECT count(*)::int AS n FROM member_cards m WHERE m.hidden_at IS NULL AND m.content_updated_at IS NOT NULL AND (m.reviewed_at IS NULL OR m.reviewed_at < m.content_updated_at)`),
+    n(`SELECT count(*)::int AS n FROM member_cards m WHERE ${cardPendingSql('m')}`),
     n(`SELECT count(*)::int AS n FROM member_cards WHERE hidden_at IS NOT NULL`),
     n(`SELECT count(*)::int AS n FROM jobs_reports WHERE status = 'open'`),
     n(`SELECT count(*)::int AS n FROM org_events WHERE status = 'review'`),

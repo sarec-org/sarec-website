@@ -81,7 +81,9 @@ export async function retryPendingSoon(contactId: string | null): Promise<void> 
   lastRetry.set(contactId, now);
   if (lastRetry.size > 5000) lastRetry.clear();
   try {
-    await Promise.race([retryPendingFor(contactId), new Promise((r) => setTimeout(r, 3000))]);
+    // 指令 114：顺手复检本人卡住的名片文字（微信文本检测要本人近两小时访问过小程序，这时正好能测）
+    const card = import('./cardModeration').then((m) => m.recheckMyCardIfPending(contactId)).catch(() => undefined);
+    await Promise.race([Promise.all([retryPendingFor(contactId), card]), new Promise((r) => setTimeout(r, 3000))]);
   } catch {
     /* 不影响页面 */
   }
@@ -110,6 +112,44 @@ export async function retryPendingFor(contactId: string): Promise<number> {
     n++;
   }
   return n;
+}
+
+/**
+ * 指令 114「重新检测待审的名片」：这几类位置上卡住的新图（没提交上，或提交超过 30 分钟还没推回结果）重新交给微信检测。
+ * 结果照旧由微信推回（pass 自动生效）。交不上的（测试站 / 没有微信身份 / 接口出错）更新 note，留在「机器拦下的」等人放行。
+ */
+export async function resubmitPendingImages(kinds: string[], limit = 100): Promise<{ submitted: number; failed: number }> {
+  if (!kinds.length || !(await gateReady())) return { submitted: 0, failed: 0 };
+  const pool = getPool();
+  const { rows } = await pool.query<{ id: string; url: string; target: string; contact_id: string | null }>(
+    `SELECT id, url, target, contact_id FROM image_checks
+      WHERE status = 'pending' AND split_part(target, ':', 1) = ANY($1::text[]) AND (trace_id IS NULL OR created_at < now() - interval '30 minutes')
+      ORDER BY created_at LIMIT $2`,
+    [kinds, limit]
+  );
+  let submitted = 0;
+  let failed = 0;
+  for (const r of rows) {
+    const openid = configured() ? await openidOf(r.contact_id) : null;
+    let trace: string | null = null;
+    if (openid) {
+      try {
+        trace = await submitter(r.url, openid);
+      } catch {
+        trace = null;
+      }
+    }
+    if (trace) {
+      await pool.query(`UPDATE image_checks SET trace_id = $2, note = NULL WHERE id = $1 AND status = 'pending'`, [r.id, trace]);
+      await log('media_check', r.target, 'resubmitted', 'machine', trace);
+      submitted++;
+    } else {
+      const note = !configured() ? '测试站不检测（没有微信密钥），等工作人员放行' : !openid ? '没拿到本人的微信身份，没法自动检测，等工作人员放行' : '微信图片检测没提交上（接口出错或超时），等工作人员放行';
+      await pool.query(`UPDATE image_checks SET note = $2 WHERE id = $1 AND status = 'pending'`, [r.id, note]);
+      failed++;
+    }
+  }
+  return { submitted, failed };
 }
 
 async function log(kind: string, targetId: string, action: string, actor: string, note?: string | null) {

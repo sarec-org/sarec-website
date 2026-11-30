@@ -1,4 +1,4 @@
-/** GET /api/v1/staff/cards?filter=pending|hidden|all&q= —— 名片审核列表；POST { contactId, action: approve|hide|restore|clear_avatar, reason } */
+/** GET /api/v1/staff/cards?filter=pending|hidden|all&q= —— 名片审核列表；POST { contactId, action: approve|hide|restore|clear_avatar|recheck, reason } 或 { action: recheck_pending }（指令 114：待审的名片全部重新检测，过的放行） */
 import { listCardsForReview, reviewCard } from '@/lib/crm/cardReview';
 import { body, handler, ok, requireStaff } from '@/lib/crm/http';
 export const runtime = 'nodejs';

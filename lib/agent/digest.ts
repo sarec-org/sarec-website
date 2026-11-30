@@ -4,6 +4,7 @@
  * 只查数据库，绝不调用 AI。同一天只发一封（agent_notices 去重；发送失败下次可重试）。
  * 本模块不注册任何定时任务：由主开发者在每日 cron 路由里调用 runAgentDigest(new Date())。
  */
+import { cardPendingSql } from '@/lib/crm/cardModeration';
 import { getPool } from '@/lib/db/client';
 import { getFromAddress, getResend, isEmailConfigured } from '@/lib/email/resend-client';
 import { digestEmail, fmtUsd } from './config';
@@ -98,7 +99,7 @@ export async function buildAgentDigest(day: string): Promise<{ subject: string; 
   }
   // 名片审核（用户生成内容）：只查库计数，不调 AI
   const { rows: cardRows } = await pool.query<{ pending: number; hidden: number }>(
-    `SELECT count(*) FILTER (WHERE hidden_at IS NULL AND content_updated_at IS NOT NULL AND (reviewed_at IS NULL OR reviewed_at < content_updated_at))::int AS pending,
+    `SELECT count(*) FILTER (WHERE ${cardPendingSql('')})::int AS pending,
             count(*) FILTER (WHERE hidden_at IS NOT NULL)::int AS hidden
        FROM member_cards`
   );

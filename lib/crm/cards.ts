@@ -19,8 +19,9 @@ import { findRoleSub } from './questionBank';
 import { BLOB_PREFIX, blobConfigured } from './photos';
 import { getSetting } from './orders';
 import { cardCode, chamberInviteCode, inviteCode, wxConfigured } from './wechat';
-import { msgSecCheck } from './contentSec';
-import { CHECKING_SLOT_NOTE, gateSlot, ownerOverlay } from './imageGate';
+import { CHECKING_SLOT_NOTE, gateSlot, ownerOverlay, wechatOpenidOf } from './imageGate';
+import { cardSecCheck, worstSec } from './cardModeration';
+import type { SecResult } from './contentSec';
 import { findTemplate } from '@/lib/cardtpl/registry';
 import type { Db } from './profile';
 
@@ -187,11 +188,15 @@ export async function setCardSearchable(contactId: string, on: boolean) {
   return { searchable: on };
 }
 
-/** 头像换了：名片重新进入待审核 */
+/**
+ * 头像 / logo / 名片项目照片 / 本人微信码换了。
+ * 指令 114 起：图片各自走图片检测（imageGate，pass 自动生效、拿不准进「机器拦下的」），不再把整张名片刷成"待审"
+ * （以前这里会改 content_updated_at，名片就进「N 张电子名片待审」要人点头）。只记一下名片更新时间。
+ */
 export async function markCardContentChanged(contactId: string) {
   const pool = getPool();
   await ensureCard(pool, contactId);
-  await pool.query(`UPDATE member_cards SET content_updated_at = now() WHERE contact_id = $1`, [contactId]);
+  await pool.query(`UPDATE member_cards SET updated_at = now() WHERE contact_id = $1`, [contactId]);
 }
 
 const clip = (v: unknown, n: number) => (typeof v === 'string' ? v.trim().slice(0, n) : undefined);
@@ -203,12 +208,19 @@ export async function updateMyCard(contactId: string, b: Record<string, unknown>
   if (wechat && !/^[A-Za-z][-_A-Za-z0-9]{5,19}$|^1\d{10}$|^\+?\d{8,15}$/.test(wechat)) {
     throw new CrmError('bad_wechat', '微信号格式不对（6–20 位字母、数字、下划线或减号，以字母开头；也可以填手机号）');
   }
-  // 内容审核：姓名、公司、职位、业务介绍、微信号有变化时，先过微信内容安全，再记“待审核”
-  const { rows: cur } = await pool.query<{ company: string | null; title: string | null; intro: string | null; wechat_id: string | null; name: string; openid: string | null }>(
-    `SELECT m.company, m.title, m.intro, m.wechat_id, c.name, c.wechat_openid AS openid FROM member_cards m JOIN contacts c ON c.id = m.contact_id WHERE m.contact_id = $1`,
+  // 内容审核（指令 114 先发后管）：文字有变化时先过微信内容安全——risky 不让存；其余照常保存、马上生效，
+  // 只有拿不准的（review / skipped / error）记"待审"进工作台，pass 的不用工作人员点头。
+  const { rows: cur } = await pool.query<{
+    company: string | null; title: string | null; intro: string | null; wechat_id: string | null; name: string;
+    sec_check: string | null; was_pending: boolean;
+  }>(
+    `SELECT m.company, m.title, m.intro, m.wechat_id, c.name, m.sec_check,
+            (m.content_updated_at IS NOT NULL AND (m.reviewed_at IS NULL OR m.reviewed_at < m.content_updated_at)) AS was_pending
+       FROM member_cards m JOIN contacts c ON c.id = m.contact_id WHERE m.contact_id = $1`,
     [contactId]
   );
-  const before = cur[0];
+  const before = cur[0] ? { ...cur[0], openid: await wechatOpenidOf(contactId) } : undefined;
+  const secs: SecResult[] = [];
   const next = {
     company: b.company !== undefined ? clip(b.company, 80) || null : before?.company ?? null,
     title: b.title !== undefined ? clip(b.title, 60) || null : before?.title ?? null,
@@ -221,8 +233,9 @@ export async function updateMyCard(contactId: string, b: Record<string, unknown>
   if (website && !/^(https?:\/\/)?[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(\/\S*)?$/.test(website)) throw new CrmError('bad_request', '网站格式不对，例如 www.example.com');
   const extra = [clip(b.nameEn, 60), clip(b.companyEn, 100), clip(b.titleEn, 60), clip(b.industry, 20), website].filter(Boolean).join('\n');
   if (extra) {
-    const r0 = await msgSecCheck(extra, before?.openid ?? null, 1);
+    const r0 = await cardSecCheck(extra, before?.openid ?? null);
     if (r0 === 'risky') throw new CrmError('content_risky', '名片内容未通过内容安全检查，请修改后再保存');
+    secs.push(r0);
   }
   let template: string | null = null;
   if (b.template !== undefined) {
@@ -239,8 +252,9 @@ export async function updateMyCard(contactId: string, b: Record<string, unknown>
     throw new CrmError('bad_request', '公司 logo 请在名片页上传');
   }
   if (address) {
-    const r1 = await msgSecCheck(address, before?.openid ?? null, 1);
+    const r1 = await cardSecCheck(address, before?.openid ?? null);
     if (r1 === 'risky') throw new CrmError('content_risky', '名片内容未通过内容安全检查，请修改后再保存');
+    secs.push(r1);
   }
   // 指令 36：名片保存时带来的 logo / 项目照片是新图 → 检测完才写进去（本人在 myCard 里看到新图）；以前没通过的直接不让存
   const { rows: curImg } = await pool.query<{ logo_url: string | null; project_photo_url: string | null }>(`SELECT logo_url, project_photo_url FROM member_cards WHERE contact_id = $1`, [contactId]);
@@ -258,15 +272,14 @@ export async function updateMyCard(contactId: string, b: Record<string, unknown>
   // 1.7.2：删掉个人微信二维码（只能删；换图走上传接口 /api/v1/me/card/photo?kind=wxqr，过了检测才上名片）
   if ((b.wechatQrUrl === null || b.wechatQrUrl === '') && (await wechatQrReady())) {
     await pool.query(`UPDATE image_checks SET status = 'superseded', decided_at = now(), decided_by = 'cleared' WHERE target = $1 AND status = 'pending'`, [`card_wxqr:${contactId}`]);
-    await pool.query(`UPDATE member_cards SET wechat_qr_url = NULL, content_updated_at = now(), updated_at = now() WHERE contact_id = $1`, [contactId]);
+    await pool.query(`UPDATE member_cards SET wechat_qr_url = NULL, updated_at = now() WHERE contact_id = $1`, [contactId]);
   }
   if (b.address !== undefined || b.logoUrl !== undefined || typeof b.showAddress === 'boolean') {
     await pool.query(
       `UPDATE member_cards SET
          address = CASE WHEN $2::boolean THEN $3 ELSE address END,
          logo_url = CASE WHEN $4::boolean THEN $5 ELSE logo_url END,
-         show_address = COALESCE($6, show_address),
-         content_updated_at = CASE WHEN $2::boolean OR $4::boolean THEN now() ELSE content_updated_at END
+         show_address = COALESCE($6, show_address)
        WHERE contact_id = $1`,
       [contactId, b.address !== undefined, address || null, b.logoUrl !== undefined, (b.logoUrl as string | null) || null, typeof b.showAddress === 'boolean' ? b.showAddress : null]
     );
@@ -282,9 +295,8 @@ export async function updateMyCard(contactId: string, b: Record<string, unknown>
        title_en = CASE WHEN $7::boolean THEN $8 ELSE title_en END,
        industry = CASE WHEN $9::boolean THEN $10 ELSE industry END,
        project_photo_url = CASE WHEN $11::boolean THEN $12 ELSE project_photo_url END,
-       content_updated_at = CASE WHEN $13::boolean THEN now() ELSE content_updated_at END,
-       website = CASE WHEN $14::boolean THEN $15 ELSE website END,
-       show_website = COALESCE($16, show_website), show_region = COALESCE($17, show_region)
+       website = CASE WHEN $13::boolean THEN $14 ELSE website END,
+       show_website = COALESCE($15, show_website), show_region = COALESCE($16, show_region)
      WHERE contact_id = $1`,
     [
       contactId, template,
@@ -293,7 +305,6 @@ export async function updateMyCard(contactId: string, b: Record<string, unknown>
       b.titleEn !== undefined, clip(b.titleEn, 60) || null,
       b.industry !== undefined, clip(b.industry, 20) || null,
       b.projectPhotoUrl !== undefined, (b.projectPhotoUrl as string | null) || null,
-      !!extra || b.projectPhotoUrl !== undefined,
       b.website !== undefined, website || null,
       typeof b.showWebsite === 'boolean' ? b.showWebsite : null,
       typeof b.showRegion === 'boolean' ? b.showRegion : null
@@ -301,12 +312,17 @@ export async function updateMyCard(contactId: string, b: Record<string, unknown>
   );
   const changed =
     !before || next.company !== before.company || next.title !== before.title || next.intro !== before.intro || next.wechat !== before.wechat_id || next.name !== before.name;
-  let sec: string | null = null;
   if (changed) {
-    const r = await msgSecCheck([next.name, next.company, next.title, next.intro, next.wechat].filter(Boolean).join('\n'), before?.openid ?? null, 1);
+    const r = await cardSecCheck([next.name, next.company, next.title, next.intro, next.wechat].filter(Boolean).join('\n'), before?.openid ?? null);
     if (r === 'risky') throw new CrmError('content_risky', '名片内容未通过内容安全检查，请修改后再保存');
-    sec = r;
+    secs.push(r);
   }
+  // 这次动了对外文字（主文字有变化，或带了英文 / 行业 / 网站 / 地址）才记修改时间和检测结果。
+  // 主文字没变、而上次没检测上又没人看过的：保留那次"拿不准"，不被这次英文 / 地址的 pass 盖掉。
+  const textTouched = changed || !!extra || !!address;
+  const sec: SecResult | null = textTouched
+    ? worstSec([...secs, !changed && before?.was_pending && before.sec_check !== 'pass' ? before.sec_check : null])
+    : null;
   await pool.query(
     `UPDATE member_cards SET
        content_updated_at = CASE WHEN $13::boolean THEN now() ELSE content_updated_at END,
@@ -327,7 +343,7 @@ export async function updateMyCard(contactId: string, b: Record<string, unknown>
       typeof b.showPhone === 'boolean' ? b.showPhone : null,
       typeof b.showEmail === 'boolean' ? b.showEmail : null,
       typeof b.showWechat === 'boolean' ? b.showWechat : null,
-      changed,
+      textTouched,
       sec
     ]
   );
