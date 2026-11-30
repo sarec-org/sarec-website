@@ -17,6 +17,7 @@
  *    article      研究与动态新文章：小程序能看到的文章里 7 天内发布的
  *    poster_new   新海报模板上架：上架的模板按"分类 + 哪天上架"合并成「新上 N 张××海报 / 祝福图」
  *    jielong      报名接龙（1.7.2，0056）：主办方发起的、已过检测、14 天内开始、还没截止的接龙，「××接龙 已报 N 人」；截止就撤
+ *    directory_new 会员企业上新（1.7.3 指令 113 B，0060）：第一次上架、对外看得到的名录条目（会籍有效、名片没下架），「会员企业上新：××公司」；7 天后撤
  *    docs_new     讲座课件上传（指令 103）：挂在活动上、已公开、有页面的课件，按上传时间（lecture_slides.uploaded_at，没有按建立时间）；仅会员的写「会员可下载」
  * 指令 98「过期自动下架」：每条都带 until（显示到哪天），服务器算，过了就不返回（ticker、days 都一样；days 只放没过期的，不再固定 14 天）：
  *    活动开始报名 / 名额不多 → 活动开始；组局 → 凑齐或开始；节日 → 节日表的显示结束日过完；找工人 → 活儿关了或发出 7 天；
@@ -46,7 +47,7 @@ const TICKER_MAX = 8;
 const LECTURES_PAGE = '/pages/doc/lectures';
 const MERGE_AT = 3;
 
-export type Kind = 'notice' | 'event_new' | 'seats_low' | 'meetup_short' | 'member_new' | 'jobs_new' | 'festival' | 'photos' | 'article' | 'poster_new' | 'docs_new' | 'jielong';
+export type Kind = 'notice' | 'event_new' | 'seats_low' | 'meetup_short' | 'member_new' | 'jobs_new' | 'festival' | 'photos' | 'article' | 'poster_new' | 'docs_new' | 'jielong' | 'directory_new';
 export type AutoKind = Exclude<Kind, 'notice'>;
 /** 小程序端：string = 小程序页面路径（navigateTo）；{ web } = 网址；null = 不跳 */
 export type Link = string | { web: string } | null;
@@ -69,7 +70,8 @@ export const KINDS: Record<Kind, { label: string; desc: string; icon: string; co
   article: { label: '研究与动态新文章', desc: '「新文章：×××」——小程序能看到的文章；7 天后撤', icon: 'article', color: '#3D5A8A' },
   poster_new: { label: '新海报模板上架', desc: '「新上 30 张圣诞海报」——按分类、按天合并；7 天后撤', icon: 'poster', color: '#0E7A6B' },
   jielong: { label: '报名接龙', desc: '「××接龙 已报 18 人」——主办方发起的报名接龙：已过内容检测、14 天内开始、还没截止、至少 1 人报了；截止就撤', icon: 'meetup', color: '#B07D2B' },
-  docs_new: { label: '讲座课件上传', desc: '「11/27 讲座课件已上传 · 可下载」——挂在活动上、已公开的课件；7 天后撤', icon: 'article', color: '#3D5A8A' }
+  docs_new: { label: '讲座课件上传', desc: '「11/27 讲座课件已上传 · 可下载」——挂在活动上、已公开的课件；7 天后撤', icon: 'article', color: '#3D5A8A' },
+  directory_new: { label: '会员企业上新', desc: '「会员企业上新：××律师事务所」——会员登记、工作人员放行后第一次上架的公司（改资料重新放行不算）；7 天后撤', icon: 'member', color: '#0E7A6B' }
 };
 export const AUTO_KINDS = (Object.keys(KINDS) as Kind[]).filter((k): k is AutoKind => k !== 'notice');
 
@@ -83,6 +85,7 @@ export const PAGES: { path: string; label: string }[] = [
   { path: '/pages/albums/albums', label: '活动相册' },
   { path: '/pages/jobs/trades', label: '找工人 / 施工队' },
   { path: '/pages/showcase/showcase', label: '商会风采' },
+  { path: '/pages/directory/directory', label: '会员企业' },
   { path: '/pages/intro/intro', label: '商会介绍' },
   { path: '/pages/contactus/contactus', label: '联系我们' },
   { path: '/pages/me/me', label: '我的' }
@@ -334,9 +337,20 @@ async function jielongs(c: Ctx): Promise<Raw[]> {
   }));
 }
 
+/** 1.7.3 会员企业上新（迁移 0060）：公司名是会员本人填的，已过微信文本检测、不含价格字样，并经工作人员放行 */
+async function directoryNew(c: Ctx): Promise<Raw[]> {
+  const { newlyListed } = await import('@/lib/crm/directory');
+  const rows = await newlyListed(c.since);
+  return rows.map((r) => ({
+    id: `directory_new:${r.id}`, kind: 'directory_new' as const, time: iso(r.first_listed_at), until: plus7(r.first_listed_at),
+    text: `会员企业上新：${cut(r.company, 20)}`,
+    link: `/pages/directory/detail?id=${r.id}`
+  }));
+}
+
 const AUTO: Record<AutoKind, (c: Ctx) => Promise<Raw[]>> = {
   event_new: eventNew, seats_low: seatsLow, meetup_short: meetupShort, member_new: memberNew, jobs_new: jobsNew,
-  festival, photos, article, poster_new: posterNew, docs_new: docsNew, jielong: jielongs
+  festival, photos, article, poster_new: posterNew, docs_new: docsNew, jielong: jielongs, directory_new: directoryNew
 };
 
 /** 同一天同一种 ≥ 3 条 → 合成一条（文字、去哪） */
@@ -349,6 +363,7 @@ const MERGE: Partial<Record<AutoKind, (rs: Raw[]) => { text: string; link: Link 
   photos: (rs) => ({ text: `${rs.length} 场活动的照片更新了`, link: '/pages/albums/albums' }),
   article: (rs) => ({ text: `${rs.length} 篇新文章`, link: '/pages/research/research' }),
   docs_new: (rs) => ({ text: `${rs.length} 场讲座课件已上传 · 可下载`, link: LECTURES_PAGE }),
+  directory_new: (rs) => ({ text: `${rs.length} 家会员企业上新`, link: '/pages/directory/directory' }),
   // jielong 不合并：没有「全部接龙」页，合成一条只能跳到其中一个；每个接龙各占一行、各跳各的
   poster_new: (rs) => {
     // 1.7.1 后修：活动海报和祝福图分开数（原来把 3 张祝福图算进「海报模板」里）
@@ -467,6 +482,17 @@ export async function boardCached(today?: string): Promise<Board> {
   return data;
 }
 export const clearBoardCache = () => cache.clear();
+
+/** 1.7.3：给还没有名录页的旧版小程序——去掉「会员企业上新」和指向 /pages/directory/… 的条目（人工通知选了这一页的也去掉） */
+const dirLink = (it: BoardItem) => it.kind === 'directory_new' || (typeof it.link === 'string' && it.link.startsWith('/pages/directory/'));
+export function withoutDirectory(b: Board): Board {
+  return {
+    ...b,
+    ticker: b.ticker.filter((x) => !dirLink(x)),
+    pinned: b.pinned.filter((x) => !dirLink(x)),
+    days: b.days.map((d) => ({ ...d, items: d.items.filter((x) => !dirLink(x)) })).filter((d) => d.items.length)
+  };
+}
 
 // ── 后台 / 手机工作台 ─────────────────────────────────────────────────
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

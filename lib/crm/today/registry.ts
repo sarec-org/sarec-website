@@ -7,6 +7,7 @@ import { B_PROVIDERS } from './providers/b';
 import { C_LIVE_PROVIDERS, C_PROVIDERS } from './providers/c';
 import { V150_PROVIDERS } from './providers/v150';
 import { SLIDES_PROVIDERS } from './providers/slides';
+import { DIRECTORY_PROVIDERS } from './providers/directory';
 import type { TodayContext, TodayItem, TodayKind, TodayLive, TodayLiveProvider, TodayProvider } from './types';
 
 export const KIND_NAME: Record<TodayKind, string> = {
@@ -26,11 +27,12 @@ export const KIND_NAME: Record<TodayKind, string> = {
   profile_review: '个人主页待看一眼',
   jobs_request: '找师傅：小程序交来的待派',
   slides_upload: '讲座课件待上传',
-  org_event_review: '主办方活动等放行'
+  org_event_review: '主办方活动等放行',
+  directory_review: '会员企业名录待放行'
 };
 
 export function allProviders(): TodayProvider[] {
-  return [...B_PROVIDERS, ...C_PROVIDERS, ...V150_PROVIDERS, ...SLIDES_PROVIDERS];
+  return [...B_PROVIDERS, ...C_PROVIDERS, ...V150_PROVIDERS, ...SLIDES_PROVIDERS, ...DIRECTORY_PROVIDERS];
 }
 export function allLiveProviders(): TodayLiveProvider[] {
   return [...C_LIVE_PROVIDERS];
