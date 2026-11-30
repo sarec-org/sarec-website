@@ -18,10 +18,12 @@ export const slidesProvider: TodayProvider = {
         id: `slides:${e.id}`,
         kind: 'slides_upload' as const,
         priority: PRIORITY.review + 50,
-        title: `上传这场的课件：${md(e.starts_at)}「${clip(e.title, 30)}」`,
-        suggestion: '讲座结束了，把讲者的 PPT 另存为 PDF 传上来，大家就能在小程序里看、下载、转发；这场没有课件就点「这场没有课件」',
+        title: e.has_hidden ? `课件已传、还没公开：${md(e.starts_at)}「${clip(e.title, 30)}」` : `上传这场的课件：${md(e.starts_at)}「${clip(e.title, 30)}」`,
+        suggestion: e.has_hidden
+          ? '这场挂了课件，但大家还看不到（没公开或还没转好页）。点进去在「讲座课件」里点「公开」，或重新传一份（传了就公开）'
+          : '讲座结束了，把讲者的 PPT 另存为 PDF 传上来，大家就能在小程序里看、下载、转发；这场没有课件就点「这场没有课件」',
         actions: [
-          { type: 'link' as const, label: '上传这场的课件', href, primary: true },
+          { type: 'link' as const, label: e.has_hidden ? '去公开课件' : '上传这场的课件', href, primary: true },
           { type: 'post' as const, label: '这场没有课件', endpoint: `/api/v1/staff/events/${e.id}/slides`, body: { skip: true }, done: '好的，这场不再提醒' }
         ],
         href,

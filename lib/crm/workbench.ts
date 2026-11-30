@@ -5,6 +5,7 @@
  * - 小程序工作台不返回任何金额、订单、付款信息（合规红线不因工作台例外）；收款、会费在网站后台看。
  */
 import { cardPendingSql } from './cardModeration';
+import { lectureSql, noPublicSlidesSql, skippedSlideEvents } from '@/lib/docs/lectureSql';
 import { randomBytes } from 'node:crypto';
 import { getPool, withTransaction } from '@/lib/db/client';
 import { reviewEmail, staffFor, type Staff } from './auth';
@@ -70,20 +71,26 @@ const has = (s: Staff, r: string) => s.roles.includes('admin') || s.roles.includ
 /** 工作台首页：今日数据、活动实时人数、待办数（不含任何金额） */
 export async function workbenchHome(s: Staff) {
   const pool = getPool();
-  const { rows: events } = await pool.query<{ id: string; slug: string; title: string; starts_at: Date; ends_at: Date | null; registered: number; checked_in: number; waitlisted: number; location_name: string | null }>(
+  // 指令 124（改法说明第 7 条）：讲座结束 14 天内、还没有已公开课件、没点过「这场没有课件」的，继续留在列表里（标 needs_slides），
+  // 工作人员在手机上点得进去传课件；其他活动照旧只列结束 2 天内的
+  const skip = await skippedSlideEvents().catch(() => [] as string[]);
+  const { rows: events } = await pool.query<{ id: string; slug: string; title: string; starts_at: Date; ends_at: Date | null; registered: number; checked_in: number; waitlisted: number; location_name: string | null; needs_slides: boolean }>(
     `SELECT e.id, e.slug, e.title, e.starts_at, e.ends_at, e.location_name,
+            (coalesce(e.ends_at, e.starts_at + interval '3 hours') <= now() AND ${lectureSql('e')} AND ${noPublicSlidesSql('e')} AND NOT (e.id::text = ANY($2::text[]))) AS needs_slides,
             count(r.*) FILTER (WHERE r.status = 'registered')::int AS registered,
             count(r.*) FILTER (WHERE r.arrival_status = 'checked_in')::int AS checked_in,
             count(r.*) FILTER (WHERE r.status = 'waitlisted')::int AS waitlisted
        FROM events e LEFT JOIN registrations r ON r.event_id = e.id
-      WHERE e.event_status <> 'cancelled' AND coalesce(e.ends_at, e.starts_at + interval '3 hours') > now() - interval '2 days'
+      WHERE e.event_status <> 'cancelled'
+        AND (coalesce(e.ends_at, e.starts_at + interval '3 hours') > now() - interval '2 days'
+             OR (coalesce(e.ends_at, e.starts_at + interval '3 hours') > now() - interval '14 days' AND ${lectureSql('e')} AND ${noPublicSlidesSql('e')} AND NOT (e.id::text = ANY($2::text[]))))
         AND ($1::text[] IS NULL OR e.region = ANY($1::text[]))
       GROUP BY e.id
       ORDER BY CASE WHEN coalesce(e.ends_at, e.starts_at + interval '3 hours') <= now() THEN 2
                     WHEN e.starts_at <= now() + interval '18 hours' THEN 0 ELSE 1 END,
                CASE WHEN coalesce(e.ends_at, e.starts_at + interval '3 hours') <= now() THEN -extract(epoch FROM e.starts_at) ELSE extract(epoch FROM e.starts_at) END
       LIMIT 10`,
-    [!s.roles.includes('admin') && s.regions?.length ? s.regions : null] // 1.3.1 F：地区管理员只看自己地区
+    [!s.roles.includes('admin') && s.regions?.length ? s.regions : null, skip] // 1.3.1 F：地区管理员只看自己地区
   );
   const out: Record<string, unknown> = {
     staff: { name: s.name, roles: s.roles },

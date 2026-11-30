@@ -25,6 +25,7 @@ import { wxConfigured } from '@/lib/crm/wechat';
 import type { Staff } from '@/lib/crm/auth';
 import { processPdf, siteFileUrl, type DocRow } from './service';
 import { appendQrPage, mobilePdf } from './lecturePdf';
+import { hiddenSlidesSql, noPublicSlidesSql } from './lectureSql';
 
 /** 1.7.1 的旧存法（0057 搬完后只在新表还没建时退回去读） */
 export const FILES_KEY = 'doc_files';
@@ -297,15 +298,15 @@ export async function skipSlides(s: Staff, eventId: string) {
   return { message: '好的，这场不再提醒传课件' };
 }
 
-/** 讲座结束 2 小时后、14 天内、还没挂课件、没点过「这场没有课件」的活动（工作台「今天」用） */
+/** 讲座结束 2 小时后、14 天内、还没有已公开课件（指令 124：挂了一份没公开的也照样出）、没点过「这场没有课件」的活动（工作台「今天」用） */
 export async function eventsNeedingSlides(now = new Date()) {
   const skip = await skippedEvents();
-  const { rows } = await getPool().query<{ id: string; title: string; starts_at: Date }>(
-    `SELECT e.id, e.title, e.starts_at FROM events e
+  const { rows } = await getPool().query<{ id: string; title: string; starts_at: Date; has_hidden: boolean }>(
+    `SELECT e.id, e.title, e.starts_at, ${hiddenSlidesSql('e')} AS has_hidden FROM events e
       WHERE e.is_listed AND e.event_status <> 'cancelled'
         AND coalesce(e.ends_at, e.starts_at + interval '2 hours') + interval '2 hours' <= $1
         AND coalesce(e.ends_at, e.starts_at + interval '2 hours') > $1::timestamptz - interval '14 days'
-        AND NOT EXISTS (SELECT 1 FROM chamber_docs d WHERE d.event_id = e.id)
+        AND ${noPublicSlidesSql('e')}
         AND NOT (e.id::text = ANY($2::text[]))
       ORDER BY e.starts_at DESC LIMIT 10`,
     [now, skip]
