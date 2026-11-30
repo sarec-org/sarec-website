@@ -150,6 +150,15 @@ function Hub({ s }: { s: StaffInfo }) {
   const [topic, setTopic] = useState('');
   const [tmplSlides, setTmplSlides] = useState('');
   const [tmplNewEvent, setTmplNewEvent] = useState('');
+  // 指令 112 补充 3：「给我自己发一条测试」
+  const [selfTest, setSelfTest] = useState<{ busy: boolean; ok?: boolean; text?: string }>({ busy: false });
+  const sendSelfTest = async () => {
+    setSelfTest({ busy: true });
+    const r = await api<{ result: { status: string; message: string } }>('/api/v1/staff/new-event-notify/test', { method: 'POST', body: {} });
+    if (!r.ok) return setSelfTest({ busy: false, ok: false, text: r.message });
+    const x = r.data.result;
+    setSelfTest({ busy: false, ok: x.status === 'sent' || x.status === 'logged', text: x.message });
+  };
   const [oa, setOa] = useState('');
   const [compMax, setCompMax] = useState('2');
   const [prompts, setPrompts] = useState<Record<string, boolean>>({ enabled: true, afterRegister: true, afterPhoto: true, nextEvent: true });
@@ -453,6 +462,11 @@ function Hub({ s }: { s: StaffInfo }) {
                   <button className={styles.btn} onClick={() => save('wx_tmpl_new_event', tmplNewEvent.trim())}>保存</button>
                 </div>
                 <p className={styles.small}>只填模板 ID 就行，字段会自动对上。地区和首页一样：本地区的活动只发本地区，「所有地区」的大活动发全部；主办方的活动不发；每场每人只发一次。</p>
+                <div className={styles.inputRow} style={{ marginTop: '0.5rem' }}>
+                  <button className={styles.btn} disabled={selfTest.busy} onClick={sendSelfTest}>{selfTest.busy ? '正在发…' : '给我自己发一条测试'}</button>
+                </div>
+                <p className={styles.small}>只发给你自己的小程序账号（后台扫过绑定码的那个微信，或你用小程序登录的账号），内容「测试通知·请忽略」，点开是最近一场公开活动；不会发给别人。要先在小程序点过「有新活动通知我」，发一条用掉 1 次；10 分钟最多 1 次。</p>
+                {selfTest.text && <p className={styles.small} role="status" style={{ color: selfTest.ok ? 'var(--gold-bright)' : '#E7A1A1' }}>{selfTest.text}</p>}
               </Item>
               <Item id="committees" title="专委会与俱乐部状态" now={comms.length ? `${comms.filter((c) => c.status === 'active').length} 个已成立、${comms.filter((c) => c.status !== 'active').length} 个筹备中` : '没有'} desc="小程序里每个专委会显示“已成立”还是“筹备中”；括号里是表达意向的人数。">
                 {comms.map((c, i) => {
