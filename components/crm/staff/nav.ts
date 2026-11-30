@@ -58,7 +58,7 @@ export const NAV: Record<NavTab, Entry[]> = {
     { href: '/zh/staff/organizers/trial', label: '主办方试用看板', role: 'ops', words: ['试用', '试用看板', '主办方统计', '第一次发布', '再办一场'] }
   ],
   客户: [
-    { href: '/zh/staff/contacts', label: '客户', role: 'ops', words: ['客户查询', '会员', '档案', '客户档案', '导出', '找人', '查人', '会员名单', '客户名单', '名单', '查会员', '会员档案', '会员资料', '资料'] },
+    { href: '/zh/staff/contacts', label: '客户', role: 'ops', words: ['客户查询', '会员', '档案', '客户档案', '导出', '找人', '查人', '会员名单', '客户名单', '名单', '查会员', '会员档案', '会员资料', '资料'], pin: ['会员'] }, // 1.7.3：「会员企业名录」名字以"会员"开头，搜"会员"照旧先到客户
     { href: '/zh/staff/join-requests', label: '入会申请', role: 'ops', words: ['入会', '加入商会', '缴费链接', '会费', '申请入会', '入会名单', '缴费'] },
     { href: '/zh/staff/duplicates', label: '合并重复档案', role: 'ops', words: ['重复', '合并', '去重'] },
     { href: '/zh/staff/display', label: '官网展示', role: 'ops', words: ['官网展示审核', '官网', '展示'] },
@@ -102,6 +102,8 @@ export const NAV: Record<NavTab, Entry[]> = {
     // 指令 83：挑海报页按日期智能排序用的节日表（提前几天、显示到哪天、对应分类、每年日期）
     { href: '/zh/staff/festivals', label: '节日日期表', role: 'ops', words: ['节日', '节日日期', '节日表', '日期表', '春节', '感恩节', '圣诞', '农历', '智能排序', '海报排序', '提前几天', '加节日', '加一个节日', '节日祝福'], pin: ['节日', '节日表', '节日日期', '节日日期表'] },
     { href: '/zh/staff/showcase', label: '商会风采', role: 'ops', words: ['商会风采', '风采', '副会长单位', '合作方', '战略合作方', '标志', 'logo'] },
+    // 1.7.3 指令 113 B：会员本人登记的公司，放行 / 置顶 / 排序 / 下架（待审的也在「等你处理」里）
+    { href: '/zh/staff/directory', label: '会员企业名录', role: 'ops', words: ['会员企业', '名录', '企业名录', '会员企业名录', '会员公司', '律师', '会计', '贷款', '保险', '地产经纪', '置顶', '放行'] },
     { href: '/zh/staff/agent', label: 'AI 助手', role: 'ops', words: ['AI', '人工智能', '机器人', '常见问题', 'FAQ', '对话'] }
   ],
   数据: [
