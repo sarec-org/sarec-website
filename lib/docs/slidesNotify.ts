@@ -16,6 +16,7 @@
 import { getPool } from '@/lib/db/client';
 import { getSetting } from '@/lib/crm/orders';
 import { withWxToken, wxConfigured } from '@/lib/crm/wechat';
+import { titleRef, resolveTemplateTitle } from '@/lib/crm/wxTemplates';
 import { isProduction, testRecipientAllowed } from '@/lib/email/resend-client';
 import { testPhoneAllowed } from '@/lib/crm/testPhones';
 
@@ -28,6 +29,9 @@ export const TMPL_ID_RE = /^[A-Za-z0-9_-]{20,64}$/;
 /** 模板：后台设置优先（字符串 = 模板 ID；对象 = {id, fields}），没有再看环境变量 */
 export async function slidesTemplate(): Promise<SlidesTmpl | null> {
   const v = await getSetting<unknown>(getPool(), SLIDES_TMPL_KEY, null).catch(() => null);
+  // 指令 112：设置里写的是模板标题（title:xxx），按标题向微信取完整 ID
+  const byTitle = titleRef(v);
+  if (byTitle) { const id = await resolveTemplateTitle(byTitle); return id ? { id } : null; }
   if (typeof v === 'string' && TMPL_ID_RE.test(v.trim())) return { id: v.trim() };
   if (v && typeof v === 'object' && typeof (v as SlidesTmpl).id === 'string' && TMPL_ID_RE.test((v as SlidesTmpl).id)) return v as SlidesTmpl;
   try {
@@ -57,7 +61,8 @@ export function parseTemplateContent(content: string): Kw[] {
 export function guessField(label: string, used: Set<SlidesField>): SlidesField {
   const pick = (f: SlidesField) => (used.add(f), f);
   if (/课件|资料|文件|文档|讲义|附件/.test(label)) return pick('doc');
-  if (/时间|日期/.test(label)) return pick(/上传|更新|发布|提交/.test(label) ? 'uploaded' : 'time');
+  // 指令 112：模板「线下活动更新提醒」的「时间」填上传时间；写明开始 / 举办 / 讲座时间的才填讲座时间
+  if (/时间|日期/.test(label)) return pick(/开始|举办|讲座|活动/.test(label) ? 'time' : 'uploaded');
   if (/状态|进度|结果/.test(label)) return pick('status');
   if (/发布|上传人|主办|机构|单位|发起|来源|商会|讲师|作者/.test(label)) return pick('org');
   if (/备注|说明|提示|温馨|内容|详情/.test(label)) return pick('note');
@@ -98,7 +103,7 @@ export type NoticeInput = { docTitle: string; eventTitle: string; startsAt: Date
 export function buildData(fields: Record<string, SlidesField>, v: NoticeInput): Record<string, { value: string }> {
   const tz = v.timezone || 'America/Los_Angeles';
   const text: Record<SlidesField, string> = {
-    doc: v.docTitle, title: v.eventTitle, note: '课件已上传，点开就能看、能下载、能转发', org: '中美房地产商会', status: '已上传',
+    doc: v.docTitle, title: v.eventTitle, note: '讲座课件已上传，点开可下载', org: '中美房地产商会', status: '已上传',
     time: '', uploaded: ''
   };
   const data: Record<string, { value: string }> = {};
