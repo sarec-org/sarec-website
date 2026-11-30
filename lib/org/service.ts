@@ -571,7 +571,9 @@ export async function publicEvent(code: string, contactId: string | null) {
       seat: left == null ? null : left > 0 ? `还剩 ${left} 个名额` : '名额已满，可以排候补',
       full: left === 0, formFields: ev.form_fields, fieldLabels: FORM_FIELDS, question: ev.question, listPublic: ev.list_public,
       status: ev.status, cancelled: ev.status === 'cancelled', ended: isEnded, deadlinePassed, reviewing: ev.status === 'review',
-      people: ev.mode === 'chain' ? cnt[0].people : null
+      people: ev.mode === 'chain' ? cnt[0].people : null,
+      // 1.7.3 指令 113 C：「我也要办活动」默认选同一张海报用（自己传的海报不给）；下没下架由小程序对着公开模板清单判断
+      posterTpl: ev.poster_own ? null : ev.poster_tpl ?? null
     },
     organizer: { name: ev.org_name, logoUrl: ev.logo_url, contact: ev.public_contact },
     disclosure: disclosure(ev.org_name),
