@@ -133,8 +133,8 @@ function Screen({ eventId }: { eventId: string }) {
     if (barTimer.current) clearTimeout(barTimer.current);
     barTimer.current = setTimeout(() => setBar(false), 4000);
   }, []);
+  useEffect(() => { wake(); }, [wake]); // 打开时先露一下操作条，4 秒后藏起来
   useEffect(() => {
-    wake();
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
       wake();
@@ -219,9 +219,12 @@ function Screen({ eventId }: { eventId: string }) {
 }
 
 /** 名字越长字越小，保证一行放得下 */
-function fit(name: string, max: number, width: number): string {
+function fitNum(name: string, max: number, width: number): number {
   const n = Math.max(2, Array.from(name).reduce((w, ch) => w + (ch.charCodeAt(0) < 0x2e80 ? 0.58 : 1), 0));
-  return `${Math.min(max, width / n).toFixed(2)}vw`;
+  return Math.min(max, width / n);
+}
+function fit(name: string, max: number, width: number): string {
+  return `${fitNum(name, max, width).toFixed(2)}vw`;
 }
 
 function Winners({ names }: { names: string[] }) {
@@ -230,11 +233,13 @@ function Winners({ names }: { names: string[] }) {
   const rows = Math.ceil(n / cols);
   const cardW = 86 / cols; // vw
   const max = rows > 3 ? 2.4 : rows > 2 ? 3.2 : 5.2;
+  // 同一屏的名字用同一个字号（按最长的那个算），卡片一样高
+  const size = `${Math.min(...names.map((x) => fitNum(x, max, cardW - 4))).toFixed(2)}vw`;
   return (
     <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols}, ${cardW - 1.6}vw)`, gap: '1.6vw', justifyContent: 'center' }}>
       {names.map((name, i) => (
-        <div key={i} style={{ border: `2px solid ${C.gold}`, borderRadius: '0.7vw', background: C.panel, padding: rows > 2 ? '0.8vw 0.6vw' : '2vw 1vw', textAlign: 'center' }}>
-          <div style={{ fontSize: fit(name, max, cardW - 4), fontWeight: 700, color: C.goldHi, whiteSpace: 'nowrap', lineHeight: 1.2 }}>{name}</div>
+        <div key={i} style={{ border: `2px solid ${C.gold}`, borderRadius: '0.7vw', background: C.panel, padding: rows > 2 ? '0.8vw 0.6vw' : '2vw 1vw', textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div style={{ fontSize: size, fontWeight: 700, color: C.goldHi, whiteSpace: 'nowrap', lineHeight: 1.2 }}>{name}</div>
         </div>
       ))}
     </div>

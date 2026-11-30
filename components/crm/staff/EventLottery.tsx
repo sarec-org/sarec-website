@@ -241,11 +241,11 @@ export function EventLottery({ eventId }: { eventId: string }) {
                     <span key={w.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, border: '1px solid var(--line-3)', borderRadius: 6, padding: '4px 8px' }}>
                       <span style={{ color: 'var(--gold)' }}>{w.name}</span>
                       {w.claimedAt ? (
-                        <button type="button" className={`${styles.btn} ${styles.btnQuiet} ${styles.btnSmall}`} disabled={busy} title={`${(w.claimedBy ?? '').replace(/^staff:/, '')} ${fmtDateTime(w.claimedAt)} 记的`} onClick={() => claim(w.id, true)}>
-                          已领 · {(w.claimedBy ?? '').replace(/^staff:/, '')} {hm(w.claimedAt)}
+                        <button type="button" className={`${styles.btn} ${styles.btnQuiet} ${styles.btnSmall}`} disabled={busy} title={`${(w.claimedBy ?? '').replace(/^staff:/, '')} ${fmtDateTime(w.claimedAt)} 记的；点错了再点一下撤回`} onClick={() => claim(w.id, true)}>
+                          ✓ 已领 · {(w.claimedBy ?? '').replace(/^staff:/, '')} {hm(w.claimedAt)}
                         </button>
                       ) : (
-                        <button type="button" className={`${styles.btn} ${styles.btnGhost} ${styles.btnSmall}`} disabled={busy} onClick={() => claim(w.id)}>已领</button>
+                        <button type="button" className={`${styles.btn} ${styles.btnGhost} ${styles.btnSmall}`} disabled={busy} onClick={() => claim(w.id)}>记已领</button>
                       )}
                     </span>
                   ))}
@@ -254,7 +254,7 @@ export function EventLottery({ eventId }: { eventId: string }) {
             ))}
             <p className={styles.small} style={{ marginBottom: 0 }}>
               · 名字只显示名片上的名字，或「姓＋先生 / 女士」「王 · 来宾」，不显示手机号。<br />
-              · 不发任何通知（订阅消息、短信、邮件都不发），主持人现场念名字、前台点「已领」记一笔。
+              · 不发任何通知（订阅消息、短信、邮件都不发），主持人现场念名字、前台点「记已领」记一笔（谁点的、几点；点错了再点一下撤回）。
             </p>
           </>
         )}
