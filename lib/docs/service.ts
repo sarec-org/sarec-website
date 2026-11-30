@@ -129,7 +129,7 @@ export async function saveDoc(s: Staff, id: string | null, b: Record<string, unk
   }
   const slug = clean(b.slug, 40).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || `doc-${randomUUID().slice(0, 6)}`;
   const { rows } = await db.query<DocRow>(
-    `INSERT INTO chamber_docs (slug, title, summary, sort_order, is_public, cover_url, created_by, audience, event_id, preview_pages) VALUES ($1, $2, $3, $4, false, $5, $6, $7, $8, $9) RETURNING *`,
+    `INSERT INTO chamber_docs (slug, title, summary, sort_order, is_public, cover_url, created_by, audience, event_id, preview_pages) VALUES ($1, $2, $3, $4, $8::uuid IS NOT NULL, $5, $6, $7, $8, $9) RETURNING *`,
     [slug, title, summary, sort, cover, s.contactId, audience, eventId, previewPages]
   ).catch((e) => { if ((e as { code?: string }).code === '23505') throw new CrmError('conflict', '这个英文短名已经有了，换一个'); throw e; });
   return rows[0];

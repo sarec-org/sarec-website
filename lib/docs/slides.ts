@@ -272,7 +272,7 @@ export async function updateSlide(eventId: string, docId: string, b: { isPublic?
 }
 
 /** 课件公开后发订阅消息；返回给工作人员看的一句话（没人要发 / 没配模板 = null）。出错不影响上传。 */
-async function notifyAfterPublish(eventId: string): Promise<string | null> {
+export async function notifyAfterPublish(eventId: string): Promise<string | null> {
   try {
     const { notifySlides } = await import('./slidesNotify');
     const r = await notifySlides(eventId);
