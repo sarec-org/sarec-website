@@ -47,6 +47,8 @@ export function EventHub({ eventId, current }: { eventId: string; current: HubTa
         {!ended && <Link className={styles.btn} style={{ minHeight: 44 }} href={`/zh/staff/checkin?event=${eventId}`}>签到台</Link>}
         {!ended && <Link className={`${styles.btn} ${styles.btnQuiet}`} style={{ minHeight: 44 }} href={`/zh/staff/checkin?event=${eventId}&onsite=1`}>现场登记</Link>}
         <Link className={`${styles.btn} ${styles.btnQuiet}`} style={{ minHeight: 44 }} href={`/zh/staff/backfill?event=${eventId}`}>补登记到场</Link>
+        {/* 指令 123：东哥在活动页找不到现场抽奖（在页面下面）——顶上直接给一个跳过去的按钮 */}
+        <Link className={`${styles.btn} ${styles.btnGhost}`} style={{ minHeight: 44 }} href={`/zh/staff/events/${eventId}#lottery`}>现场抽奖 ↓</Link>
       </div>
     </div>
   );

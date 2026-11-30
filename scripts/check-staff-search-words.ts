@@ -26,6 +26,8 @@ const EXTRA_WORDS: Record<string, string> = {
   下架模板: '/zh/staff/poster-templates#list', 换模板: '/zh/staff/poster-templates#list', 小程序链接: '/zh/staff/settings#common', 链接: '/zh/staff/settings#common',
   报名名单: '/zh/staff/events?want=list', 活动名单: '/zh/staff/events?want=list', 导出名单: '/zh/staff/events?want=list', 导出报名: '/zh/staff/events?want=list',
   谁报名: '/zh/staff/events?want=list', 今天报名: '/zh/staff/events?want=list', 举报活动: '/zh/staff/moderation', 投诉: '/zh/staff/moderation',
+  // 指令 123 现场抽奖
+  抽奖: '/zh/staff/events?want=lottery', 现场抽奖: '/zh/staff/events?want=lottery', 投屏: '/zh/staff/events?want=lottery',
   // 指令 95 商会看板
   看板: '/zh/staff/board', 公告: '/zh/staff/board', 黑板报: '/zh/staff/board', 商会看板: '/zh/staff/board', 发通知: '/zh/staff/board#send', 自动消息: '/zh/staff/board#auto',
   加同事: '/zh/staff/team#add', 工作人员: '/zh/staff/team#add', 说明: '/zh/staff/settings#off', 客户名单: '/zh/staff/contacts', 祝福图: '/zh/staff/poster-templates?purpose=greeting#list'

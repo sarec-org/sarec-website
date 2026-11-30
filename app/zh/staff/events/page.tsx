@@ -17,8 +17,9 @@ export default function StaffEvents() {
   const [creating, setCreating] = useState(false);
   const [err, setErr] = useState('');
   // 指令 89-B 验收 P1：从搜索「导出 / 名单 / 报名名单」过来（?want=list）时，最上面告诉人点哪里
-  const [wantList, setWantList] = useState(false);
-  useEffect(() => setWantList(new URLSearchParams(location.search).get('want') === 'list'), []);
+  const [want, setWant] = useState<string | null>(null);
+  useEffect(() => setWant(new URLSearchParams(location.search).get('want')), []);
+  const wantList = want === 'list';
   useEffect(() => {
     api<{ events: Row[] }>('/api/v1/staff/events').then((r) => (r.ok ? setRows(r.data.events) : setErr(r.message)));
   }, []);
@@ -30,6 +31,12 @@ export default function StaffEvents() {
           {wantList && (
             <div className={styles.notice} role="note">
               要哪一场的报名名单，就点那一行右边的「名单 ›」：名单在那一页最上面，旁边有「导出报名名单（Excel）」。
+            </div>
+          )}
+          {want === 'lottery' && (
+            // 指令 123：从搜索「抽奖 / 现场抽奖 / 投屏」过来
+            <div className={styles.notice} role="note">
+              现场抽奖在每场活动里：点进一场活动 → 页面顶上点「现场抽奖 ↓」（或往下滑到「现场抽奖」那一块）。只从这场已签到的人里抽，投屏用电脑浏览器全屏。
             </div>
           )}
           {can(s, 'ops') && !creating && (
