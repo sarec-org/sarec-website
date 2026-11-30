@@ -74,7 +74,7 @@ export function mapFields(label: { key: string; label: string }[]): Record<strin
 }
 
 const fieldCache = new Map<string, { at: number; fields: Record<string, NewEventField> }>();
-async function fieldsFor(tm: NewEventTmpl): Promise<Record<string, NewEventField>> {
+export async function fieldsFor(tm: NewEventTmpl): Promise<Record<string, NewEventField>> {
   if (tm.fields && Object.keys(tm.fields).length) return tm.fields;
   const hit = fieldCache.get(tm.id);
   if (hit && hit.at > Date.now() - 3600_000) return hit.fields;
@@ -122,21 +122,27 @@ export function buildData(fields: Record<string, NewEventField>, v: EventInfo): 
   return data;
 }
 
-async function pushOne(tm: NewEventTmpl, openid: string, v: EventInfo) {
+/** 调一次 subscribeMessage.send，返回微信的 errcode（0 = 发出） */
+export async function sendRaw(tm: NewEventTmpl, openid: string, v: EventInfo, page: string): Promise<number> {
   const fields = await fieldsFor(tm);
   const data = buildData(fields, v);
   const j = await withWxToken(async (token) => {
     const res = await fetch(`https://api.weixin.qq.com/cgi-bin/message/subscribe/send?access_token=${token}`, {
       method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ touser: openid, template_id: tm.id, page: `pages/event/event?slug=${encodeURIComponent(v.slug)}&from=newevent`, data, miniprogram_state: 'formal', lang: 'zh_CN' })
+      body: JSON.stringify({ touser: openid, template_id: tm.id, page, data, miniprogram_state: 'formal', lang: 'zh_CN' })
     });
     return (await res.json()) as { errcode?: number };
   }, (r) => r.errcode);
-  if (j.errcode) throw new Error(`errcode ${j.errcode}`);
+  return Number(j.errcode ?? 0);
+}
+
+async function pushOne(tm: NewEventTmpl, openid: string, v: EventInfo) {
+  const code = await sendRaw(tm, openid, v, `pages/event/event?slug=${encodeURIComponent(v.slug)}&from=newevent`);
+  if (code) throw new Error(`errcode ${code}`);
 }
 
 /** 测试站 / 本机：是不是测试身份（只有测试身份记录、扣次数）。dev-openid-… 是测试站没有 AppSecret 时测试机登录出来的身份 */
-async function isTestIdentity(phone: string | null, email: string | null, openid?: string | null): Promise<boolean> {
+export async function isTestIdentity(phone: string | null, email: string | null, openid?: string | null): Promise<boolean> {
   if (openid && openid.startsWith('dev-openid-')) return true;
   if (phone && (await testPhoneAllowed(phone).catch(() => false))) return true;
   if (email && testRecipientAllowed(email)) return true;
