@@ -75,6 +75,17 @@ async function main() {
   await rejects(dir.saveMyDirectory(m1, { ...good, tagline: '' }), /一句话/);
   ok('价格 / 收费 / 免费 / 金额字样、乱分类、乱地区、执照号格式都被拦');
 
+  // 回归 R173-3：金额只认阿拉伯数字和真金额写法；中文数字跟「元素 / 地产 / 复始」这类公司名不算（参照接龙 lib/org/jielong.ts）
+  const MONEY_PASS = ['三元地产律师事务所', '一元复始投资', '九元素设计', '每人一对一咨询', '洛杉矶 3 块地开发', 'Isaac 律师事务所', '24/7 服务', '第 2 块招牌',
+    '万元户也能买得起的好房（社区服务）', '十年经验，服务 300 多个家庭', '专做 1031 交换', '千万豪宅设计'];
+  const MONEY_BLOCK = ['首次咨询 200 元', '每小时 $300', '50 美元起', 'RMB 100 一次', '30 刀一次', '五十块钱', '三百元一次', '两千美元', '每人 30', '50/小时', '首次咨询免费', '律师费 500 块'];
+  for (const t of MONEY_PASS) assert.equal(dir.dirMoneyHit(t), null, `不该拦：${t}`);
+  for (const t of MONEY_BLOCK) assert.ok(dir.dirMoneyHit(t), `该拦：${t}`);
+  const okName = await dir.saveMyDirectory(m1, { ...good, company: `${P}三元地产律师事务所`, tagline: '每人一对一咨询' });
+  assert.match(okName.message, /已提交/);
+  await pool.query(`DELETE FROM member_directory WHERE contact_id = $1`, [m1]);
+  ok(`金额字样 ${MONEY_PASS.length + MONEY_BLOCK.length} 个例子：三元地产 / 九元素 / 一元复始 / 每人一对一不拦，真金额照拦；「三元地产律师事务所」能登记`);
+
   console.log('登记 → 等你处理 → 放行');
   const r1 = await dir.saveMyDirectory(m1, good);
   assert.match(r1.message, /已提交/);

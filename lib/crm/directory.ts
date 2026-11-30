@@ -18,7 +18,6 @@ import { CrmError } from './events';
 import { memberStatus } from './membership';
 import { msgSecCheck } from './contentSec';
 import { gateReady, gateSlot, passTarget, pendingSlots, rejectTarget, wechatOpenidOf } from './imageGate';
-import { hasMoney } from '@/lib/noMoney';
 import { bannedWord } from '@/lib/org/texts';
 import { findForbiddenWords } from '@/lib/compliance/forbiddenWords';
 import { REGIONS } from './regions';
@@ -52,8 +51,31 @@ export const LICENSE_NOTE = '执照号由本人填写，商会未核验';
 export const DIVIDE_NOTE = '这里是商会会员的公司（律师、会计、贷款、保险、地产经纪、设计、建筑等）。找水电、装修师傅请到首页「找工人／施工队」。';
 
 const LIMITS = { company: 60, tagline: 40, license: 40 };
-/** 价格 / 付款字样：名录里一律不许出现（金额另由 hasMoney 拦） */
-const PRICE_WORDS = /价格|报价|收费|付款|收款|付费|免费|折扣|优惠|佣金|返佣|费率|[$＄￥¥]/;
+/** 价格 / 付款字样：名录里一律不许出现 */
+const PRICE_WORDS = /价格|报价|收费|付款|收款|付费|免费|折扣|优惠|佣金|返佣|费率|会费|票价|门票|[$＄￥¥€£]/;
+/**
+ * 金额写法（回归 R173-3，参照接龙 lib/org/jielong.ts 的修法）：
+ * - 阿拉伯数字＋货币：200 元、50 美元、30 刀、RMB 100、USD 50；N 块 / N 块钱（「3 块地」「第 2 块」这类说地块的不算）；
+ * - 按次 / 按人：每人 30、每小时 200、50/小时、30/人；
+ * - 中文数字只认真金额写法：带十百千万的（三百元、两千美元、五十块钱），「三元地产」「九元素」「一元复始」这类公司名不算；
+ * - 中文数字的「每人一对一」不算。
+ */
+const DIR_MONEY: RegExp[] = [
+  /\d[\d,.]*\s*(?:元(?!素)|块钱|美元|美金|刀(?![具片])|人民币|港币|加币|RMB|USD|CNY|dollars?|bucks)/i,
+  /(?:RMB|USD|CNY|US\$)\s*\d/i,
+  /(?:^|[^第\d,.\s])\s*\d[\d,.]*\s*块(?!\s*(?:场地|空地|草坪|地|板|区|木板|白板|屏|牌|招牌))/,
+  /(?:每小时|每人|每位|每次|每单)\s*\d/,
+  /\d[\d,.]*\s*\/\s*(?:小时|人|位|次|单|h\b|hr\b)/i,
+  /[一二两三四五六七八九十]*[十百千万][一二两三四五六七八九十百千万]*\s*(?:元(?![素复宝旦老气首件户])|块钱|美元|美金)/
+];
+export function dirMoneyHit(text: string): string | null {
+  for (const re of DIR_MONEY) {
+    const m = re.exec(text || '');
+    if (m) return m[0].trim();
+  }
+  const w = PRICE_WORDS.exec(text || '');
+  return w ? w[0] : null;
+}
 
 let ready: boolean | null = null;
 /** 迁移 0060 跑过没有（有 member_directory 表）。只缓存"跑过了" */
@@ -214,7 +236,7 @@ export async function myDirectory(contactId: string) {
 
 async function textCheck(contactId: string, parts: string[]): Promise<string> {
   const all = parts.filter(Boolean).join('\n');
-  if (hasMoney(all) || PRICE_WORDS.test(all)) throw new CrmError('bad_request', '这句话里有名录里不能写的内容（比如金额），请只写公司做什么业务');
+  if (dirMoneyHit(all)) throw new CrmError('bad_request', '这句话里有名录里不能写的内容（比如金额），请只写公司做什么业务');
   const bw = bannedWord(all);
   if (bw) throw new CrmError('bad_request', `内容里有不能出现的字「${bw}」，请改一下`);
   const fw = findForbiddenWords(all, 'universal');
@@ -280,6 +302,14 @@ export async function saveMyDirectory(contactId: string, b: Record<string, unkno
     message: e?.status === 'listed' ? '已保存。改过的内容工作人员放行后再上架（一般一个工作日内）' : '已提交，工作人员放行后就会出现在「会员企业」里（一般一个工作日内）',
     mine: await myDirectory(contactId)
   };
+}
+
+/** 传 logo 前先查资格（回归 R173-2：非会员 / 没登记的图不进存储） */
+export async function assertLogoAllowed(contactId: string) {
+  await needReady();
+  const ms = await memberStatus(getPool(), contactId);
+  if (!ms.isMember) throw new CrmError('not_eligible', '会员企业名录只收会员');
+  if (!(await entryOf(contactId))) throw new CrmError('bad_request', '先填好公司名、分类保存一次，再传 logo');
 }
 
 /** 本人传 logo：先挂成"检测中"，检测通过（或工作人员放行这条登记）才写进名录 */
