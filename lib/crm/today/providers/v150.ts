@@ -34,9 +34,13 @@ async function reports(): Promise<TodayItem[]> {
     const body = { kind: it.kind, id: it.id };
     const actions: TodayAction[] = [
       { type: 'link', label: '看一眼', href: `/zh/staff/content?tab=reported&id=${it.id}`, primary: true },
-      { type: 'post', label: '下架', endpoint: ENDPOINT, body: { ...body, action: 'take_down', reason: reasons || '被举报' }, confirm: `下架后别人看不到这条${KIND_LABEL[it.kind]}（在「内容管理 › 已下架的」里能恢复）。确定下架？`, done: '已下架', danger: true },
+      { type: 'post', label: it.kind === 'profile' ? '下架个人主页' : '下架', endpoint: ENDPOINT, body: { ...body, action: 'take_down', reason: reasons || '被举报' }, confirm: `下架后别人看不到这条${KIND_LABEL[it.kind]}（在「内容管理 › 已下架的」里能恢复）。确定下架？`, done: '已下架', danger: true },
       { type: 'post', label: '不用处理', endpoint: ENDPOINT, body: { ...body, action: 'dismiss' }, done: '已标为不用处理，内容照常显示' }
     ];
+    // 指令 114：名片页的举报（「举报这张名片 / 个人主页」）记成个人主页——上面的「下架」只下个人主页，这里补一个直接下架名片
+    if (it.kind === 'profile') {
+      actions.splice(2, 0, { type: 'post', label: '下架名片', endpoint: ENDPOINT, body: { kind: 'card', id: it.id, action: 'take_down', reason: reasons || '被举报' }, confirm: '下架后别人打开这张名片会显示“已下架”（在「名片审核 › 已下架」里能恢复）。确定下架名片？', done: '名片已下架', danger: true });
+    }
     return {
       id: `ugc_report:${it.kind}:${it.id}`,
       kind: 'ugc_report' as const,

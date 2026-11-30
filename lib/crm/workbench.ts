@@ -4,6 +4,7 @@
  * - 东哥（admin）全部权限；助理（ops）运营权限；现场签到（checkin）只看签到相关。
  * - 小程序工作台不返回任何金额、订单、付款信息（合规红线不因工作台例外）；收款、会费在网站后台看。
  */
+import { cardPendingSql } from './cardModeration';
 import { randomBytes } from 'node:crypto';
 import { getPool, withTransaction } from '@/lib/db/client';
 import { reviewEmail, staffFor, type Staff } from './auth';
@@ -94,7 +95,7 @@ export async function workbenchHome(s: Staff) {
     const yesterday = await dailyResults().catch(() => null);
     const { rows: pend } = await pool.query<{ todo: number; cards: number; photos: number; recaps: number }>(
       `SELECT (SELECT count(*)::int FROM followups WHERE status = 'todo') AS todo,
-              (SELECT count(*)::int FROM member_cards WHERE hidden_at IS NULL AND content_updated_at IS NOT NULL AND (reviewed_at IS NULL OR reviewed_at < content_updated_at)) AS cards,
+              (SELECT count(*)::int FROM member_cards WHERE ${cardPendingSql('')}) AS cards,
               (SELECT count(*)::int FROM event_photos WHERE review_status = 'review' AND visibility = 'album' AND variant_of IS NULL AND NOT is_hidden) AS photos,
               (SELECT count(*)::int FROM event_recaps WHERE status = 'drafted') AS recaps`
     );

@@ -1,7 +1,8 @@
 'use client';
 /**
  * 名片审核（用户生成内容）：会员自己填写、对外展示的电子名片——姓名、公司、职位、业务介绍、微信号、头像。
- * 先发后审：文字保存前已过微信内容安全检查；这里逐条人工查看，可审核通过、下架（写原因）、恢复、清除头像。
+ * 先发后管（指令 114）：文字保存时过微信内容安全检查，通过的直接生效、不进待审；只有机器拿不准的进「待审核」。
+ * 任何一张已上线的名片都能下架（写原因）、恢复、清除头像；「重新检测待审的名片」把待审的重跑检测，过的放行。
  */
 import { useCallback, useEffect, useState } from 'react';
 import styles from '@/components/crm/crm.module.css';
@@ -14,15 +15,16 @@ type C = {
   content_updated_at: string | null; reviewed_at: string | null; reviewed_by: string | null; sec_check: string | null;
   hidden_at: string | null; hidden_reason: string | null; hidden_by: string | null; pending: boolean;
 };
-const SEC: Record<string, string> = { pass: '内容安全：通过', review: '内容安全：建议人工复核', skipped: '内容安全：未检测（转人工审核）', error: '内容安全：检测失败' };
-const FILTERS: [string, string][] = [['pending', '待审核'], ['hidden', '已下架'], ['all', '全部']];
+const SEC: Record<string, string> = { pass: '内容安全：通过', review: '内容安全：建议人工复核', skipped: '内容安全：没检测上（没拿到本人微信身份）', error: '内容安全：没出结果（接口出错或本人近两小时没打开小程序）', risky: '内容安全：复检不通过，建议下架' };
+const FILTERS: [string, string][] = [['pending', '待审核（机器拿不准的）'], ['hidden', '已下架'], ['all', '全部名片']];
 
 function Card({ c, onDone }: { c: C; onDone: (m: { ok: boolean; text: string }) => void }) {
   const [reason, setReason] = useState('');
   async function act(action: string) {
     const r = await api('/api/v1/staff/cards', { body: { contactId: c.contact_id, action, reason } });
     const label: Record<string, string> = { approve: '已审核通过', hide: '已下架', restore: '已恢复', clear_avatar: '已清除头像' };
-    onDone(r.ok ? { ok: true, text: `${c.name}：${label[action]}` } : { ok: false, text: r.message });
+    const m = (r.ok && (r.data as { message?: string } | null)?.message) || label[action];
+    onDone(r.ok ? { ok: true, text: `${c.name}：${m}` } : { ok: false, text: r.message });
   }
   return (
     <div className={styles.card} style={{ borderColor: c.hidden_at ? '#e7a1a1' : c.sec_check === 'review' ? '#e7c46a' : undefined }}>
@@ -49,7 +51,8 @@ function Card({ c, onDone }: { c: C; onDone: (m: { ok: boolean; text: string }) 
       </div>
       <div className={styles.inputRow} style={{ marginTop: 10 }}>
         {!c.hidden_at && <input className={styles.input} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="下架原因（必填，例如：含收益承诺 / 不实信息 / 广告引流）" aria-label="下架原因" />}
-        {!c.hidden_at && c.pending && <button className={styles.btn} onClick={() => act('approve')}>审核通过</button>}
+        {!c.hidden_at && c.pending && <button className={styles.btn} onClick={() => act('approve')}>没问题</button>}
+        {!c.hidden_at && c.pending && <button className={`${styles.btn} ${styles.btnQuiet}`} onClick={() => act('recheck')}>重新检测</button>}
         {!c.hidden_at && <button className={`${styles.btn} ${styles.btnGhost}`} onClick={() => act('hide')} disabled={!reason.trim()}>下架</button>}
         {c.hidden_at && <button className={styles.btn} onClick={() => act('restore')}>恢复展示</button>}
         {c.avatar_url && <button className={`${styles.btn} ${styles.btnQuiet}`} onClick={() => act('clear_avatar')}>清除头像</button>}
@@ -116,6 +119,15 @@ export default function StaffCards() {
   const [q, setQ] = useState('');
   const [data, setData] = useState<{ cards: C[]; counts: { pending: number; hidden: number } } | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  // 指令 114：把现在待审的名片重跑微信检测，过的直接放行（服务器逻辑，记审计）
+  async function recheckAll() {
+    setBusy(true);
+    const r = await api<{ message: string }>('/api/v1/staff/cards', { body: { action: 'recheck_pending' } });
+    setBusy(false);
+    setMsg(r.ok ? { ok: true, text: r.data.message } : { ok: false, text: r.message });
+    load();
+  }
   const load = useCallback(async () => {
     const r = await api<{ cards: C[]; counts: { pending: number; hidden: number } }>(`/api/v1/staff/cards?filter=${filter}&q=${encodeURIComponent(q)}`);
     if (r.ok) setData(r.data);
@@ -142,10 +154,15 @@ export default function StaffCards() {
             </>
           ) : <>
           <div className={styles.notice}>
-            会员自己填写、对外展示的电子名片（姓名、公司、职位、业务介绍、微信号、头像）。<strong>先发后审</strong>：文字保存前已过微信内容安全检查，明显违规的不能保存；这里逐条人工查看。
-            下架后别人打开名片只显示“已下架”，本人仍可修改，改好后在这里恢复。
+            会员自己填写、对外展示的电子名片。<strong>先发后管</strong>：文字保存时过微信内容检测，明显违规的不能保存；<strong>检测通过的直接生效，不用在这里点</strong>。
+            「待审核」里只有机器拿不准的（微信建议人工看一眼、没检测上）。换的头像 / logo / 微信码走图片检测，拿不准的在「内容管理 › 机器拦下的」。
+            任何一张名片都能下架（在「全部名片」里搜），下架后别人打开只显示“已下架”，本人仍可修改，改好后在这里恢复。
           </div>
           <Msg m={msg} />
+          <p style={{ margin: '8px 0' }}>
+            <button className={styles.btn} onClick={recheckAll} disabled={busy}>{busy ? '检测中…' : '重新检测待审的名片'}</button>
+            <span className={styles.small} style={{ marginLeft: 8 }}>过的直接放行；微信要求本人近两小时打开过小程序才能测，没测上的留在这里。</span>
+          </p>
           <div className={styles.chips}>
             {FILTERS.map(([k, v]) => (
               <button key={k} className={`${styles.chip} ${filter === k ? styles.chipOn : ''}`} onClick={() => setFilter(k)}>

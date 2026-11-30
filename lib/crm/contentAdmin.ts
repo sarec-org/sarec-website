@@ -177,10 +177,18 @@ export async function contentAction(s: Staff, b: { kind?: string; id?: string; a
   if (!KIND_LABEL[kind] || !/^[0-9a-f-]{36}$/.test(id)) throw new CrmError('bad_request', '找不到这条内容');
   const act = String(b.action ?? '');
   const closeReports = async (status: 'done' | 'dismissed') => {
-    const targets = kind === 'profile' ? [id] : [id];
+    // 指令 114：名片页的举报记的是 kind = profile、target_id = 名片 token（不是联系人 id）。
+    // 以前按联系人 id 关不掉这些举报（处理完还一直挂在「被举报的」里），而且 ($1 = 'profile' AND kind = 'card') 会把所有人的名片举报一起关掉。
+    // 现在：个人主页 / 名片两类互通，按联系人 id 和名片 token 都认，只关这个人的。
+    const both = kind === 'profile' || kind === 'card';
+    const targets = [id];
+    if (both) {
+      const { rows } = await pool.query<{ token: string }>(`SELECT token FROM member_cards WHERE contact_id::text = $1`, [id]);
+      if (rows[0]?.token) targets.push(rows[0].token);
+    }
     await pool.query(
-      `UPDATE ugc_reports SET status = $3, handled_by = $2, handled_at = now() WHERE status = 'open' AND ((kind = $1 AND target_id = ANY($4::text[])) OR (kind = 'club_member' AND split_part(target_id, ':', 2) = ANY($4::text[])) OR ($1 = 'profile' AND kind = 'card'))`,
-      [kind, actor, status, targets]
+      `UPDATE ugc_reports SET status = $3, handled_by = $2, handled_at = now() WHERE status = 'open' AND ((kind = ANY($1::text[]) AND target_id = ANY($4::text[])) OR (kind = 'club_member' AND split_part(target_id, ':', 2) = ANY($4::text[])))`,
+      [both ? ['profile', 'card'] : [kind], actor, status, targets]
     );
   };
   if (kind === 'image' && (act === 'take_down' || act === 'restore')) {
