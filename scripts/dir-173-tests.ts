@@ -67,7 +67,7 @@ async function main() {
   assert.equal(m1me.eligible, true);
   assert.equal(m1me.card?.suggestCategory, 'lawyer');
   for (const bad of ['首次咨询免费', '每小时 $300', '收费合理', '律师费 500 美元起']) {
-    await rejects(dir.saveMyDirectory(m1, { ...good, tagline: bad }), /不写价格/);
+    await rejects(dir.saveMyDirectory(m1, { ...good, tagline: bad }), /只写公司做什么业务/);
   }
   await rejects(dir.saveMyDirectory(m1, { ...good, category: 'plumber' }), /请选分类/);
   await rejects(dir.saveMyDirectory(m1, { ...good, areas: ['火星'] }), /服务地区/);

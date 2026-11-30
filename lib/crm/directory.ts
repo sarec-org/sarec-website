@@ -214,7 +214,7 @@ export async function myDirectory(contactId: string) {
 
 async function textCheck(contactId: string, parts: string[]): Promise<string> {
   const all = parts.filter(Boolean).join('\n');
-  if (hasMoney(all) || PRICE_WORDS.test(all)) throw new CrmError('bad_request', '名录里不写价格、收费、优惠这类内容，请删掉再保存');
+  if (hasMoney(all) || PRICE_WORDS.test(all)) throw new CrmError('bad_request', '这句话里有名录里不能写的内容（比如金额），请只写公司做什么业务');
   const bw = bannedWord(all);
   if (bw) throw new CrmError('bad_request', `内容里有不能出现的字「${bw}」，请改一下`);
   const fw = findForbiddenWords(all, 'universal');
