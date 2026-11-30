@@ -195,6 +195,15 @@ async function main() {
     assert.equal(a.after_value.errcode, 40003);
     ok('微信返回 40003：failed，返回码带回，次数退回');
   }
+  // 4b) 指令 119-a：没发成的不占 10 分钟——紧接着再点不是 too_soon（这次让微信也返回 40003，确认又走到发送）
+  failNext = 40003;
+  {
+    const r = await st.sendSelfTest(await staffOf(aliceWeb));
+    assert.notEqual(r.status, 'too_soon', r.message);
+    assert.equal(r.status, 'failed');
+    ok('没发成（failed）紧接着再点：不被 10 分钟拦，照常再试');
+  }
+  await backdate(aliceMp);
 
   // 5) 43101 → 以微信为准清零；之后没次数
   await backdate(aliceMp);

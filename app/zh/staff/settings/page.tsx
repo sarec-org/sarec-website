@@ -152,6 +152,19 @@ function Hub({ s }: { s: StaffInfo }) {
   const [tmplNewEvent, setTmplNewEvent] = useState('');
   // 指令 112 补充 3：「给我自己发一条测试」
   const [selfTest, setSelfTest] = useState<{ busy: boolean; ok?: boolean; text?: string }>({ busy: false });
+  // 指令 119-b：设置里存的是「title:模板标题」时，显示服务器按标题取到的真 ID（只显示前 8 位）
+  const [resolved, setResolved] = useState<{ slides?: string | null; newEvent?: string | null } | null>(null);
+  useEffect(() => {
+    fetch('/api/v1/meta', { cache: 'no-store' }).then((r) => r.json()).then((j) => {
+      const t = (j?.data ?? j)?.subscribeTemplates ?? {};
+      setResolved({ slides: t.slides ?? null, newEvent: t.newEvent ?? null });
+    }).catch(() => setResolved(null));
+  }, []);
+  const byTitle = (v: string, id: string | null | undefined) => {
+    const m = /^title:(.+)$/.exec((v || '').trim());
+    if (!m) return null;
+    return id ? `按标题自动取：「${m[1].trim()}」→ 已取到模板 ID ${id.slice(0, 8)}…（不用改）` : `按标题自动取：「${m[1].trim()}」→ 还没取到 ID（微信「我的模板」里有没有这个标题？）`;
+  };
   const sendSelfTest = async () => {
     setSelfTest({ busy: true });
     const r = await api<{ result: { status: string; message: string } }>('/api/v1/staff/new-event-notify/test', { method: 'POST', body: {} });
@@ -455,6 +468,7 @@ function Hub({ s }: { s: StaffInfo }) {
                   <button className={styles.btn} onClick={() => save('wx_tmpl_slides', tmplSlides.trim())}>保存</button>
                 </div>
                 <p className={styles.small}>只填模板 ID 就行，字段会自动对上；每人每场只发一次。</p>
+                {byTitle(tmplSlides, resolved?.slides) && <p className={styles.small} style={{ color: 'var(--gold-bright)' }}>{byTitle(tmplSlides, resolved?.slides)}</p>}
               </Item>
               <Item id="tmpl-new-event" title="订阅消息模板：新活动通知" now={typeof st.wx_tmpl_new_event === 'string' && st.wx_tmpl_new_event ? '已填' : '没填（小程序不显示「有新活动通知我」，也不发）'} desc="东哥在微信公众平台申请到模板后，把模板 ID 贴进来。小程序报名 / 签到成功页、看板、活动列表、「我的」就会出现「有新活动通知我」；商会发布新活动时，按地区给攒了次数的人各发一条。">
                 <div className={styles.inputRow}>
@@ -462,6 +476,7 @@ function Hub({ s }: { s: StaffInfo }) {
                   <button className={styles.btn} onClick={() => save('wx_tmpl_new_event', tmplNewEvent.trim())}>保存</button>
                 </div>
                 <p className={styles.small}>只填模板 ID 就行，字段会自动对上。地区和首页一样：本地区的活动只发本地区，「所有地区」的大活动发全部；主办方的活动不发；每场每人只发一次。</p>
+                {byTitle(tmplNewEvent, resolved?.newEvent) && <p className={styles.small} style={{ color: 'var(--gold-bright)' }}>{byTitle(tmplNewEvent, resolved?.newEvent)}</p>}
                 <div className={styles.inputRow} style={{ marginTop: '0.5rem' }}>
                   <button className={styles.btn} disabled={selfTest.busy} onClick={sendSelfTest}>{selfTest.busy ? '正在发…' : '给我自己发一条测试'}</button>
                 </div>
