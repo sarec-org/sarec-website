@@ -436,7 +436,9 @@ export async function renderFillPoster(o: {
   const bt = o.opts?.painted ? '' : t.bigTitle;
   // 标题字体（指令 130）：模板 fill_opts.titleFont 指定；没指定时 A 方向用思源宋体 Black，其他用思源黑体 Bold
   const tf: TitleFont = o.opts?.titleFont ?? (pal === 'A' ? 'serif' : 'sans');
-  const sf = bt && tf !== 'sans' ? await serifFonts() : null;
+  const sf0 = bt && tf !== 'sans' ? await serifFonts() : null;
+  // 标题里有宋体子集没有的字（生僻字，如「喆」「犇」）：整行改用黑体，不混排两套字（东哥视角替代审查：混排像打错字贴上去的）
+  const sf = sf0 && Array.from(bt).every((ch) => /\s/.test(ch) || (tf === 'serif' ? sf0.mBlack : sf0.mBold).has(ch.codePointAt(0)!)) ? sf0 : null;
   const TF: Face = sf ? { m: tf === 'serif' ? sf.mBlack : sf.mBold, bold: true, fb: F.mb } : B;
   const serif = !!sf;
   if (sf) serifUsed = { data: tf === 'serif' ? sf.black : sf.bold, weight: tf === 'serif' ? 900 : 700 };
