@@ -1,0 +1,184 @@
+{
+ "category": {
+  "key": "friday_meeting",
+  "name": "周五例会",
+  "tier": 1,
+  "sort": 0,
+  "purpose": "event"
+ },
+ "hide_codes": [
+  "e3-friday-01",
+  "e3-friday-02",
+  "e3-friday-03",
+  "e3-friday-04",
+  "e3-friday-05",
+  "e3-friday-06"
+ ],
+ "templates": [
+  {
+   "code": "fm1201-d6",
+   "slot": "D6",
+   "name": "周五例会·圆桌热议",
+   "src": "重做/无字底图_1201/周五例会/成品/定稿/D6_86分_D6_重出_1_无字底图.png",
+   "fill_layout": "b_bigdate",
+   "fill_opts": {
+    "palette": "D"
+   },
+   "sort": 1
+  },
+  {
+   "code": "fm1201-d4",
+   "slot": "D4",
+   "name": "周五例会·举杯交流",
+   "src": "重做/无字底图_1201/周五例会/成品/定稿/D4_87分_D4_重出_5_无字底图.png",
+   "fill_layout": "b_bigdate",
+   "fill_opts": {
+    "palette": "D"
+   },
+   "sort": 2
+  },
+  {
+   "code": "fm1201-d1",
+   "slot": "D1",
+   "name": "周五例会·握手寒暄",
+   "src": "重做/无字底图_1201/周五例会/成品/定稿/D1_89分_D1_重出_7_无字底图.png",
+   "fill_layout": "b_bigdate",
+   "fill_opts": {
+    "palette": "D"
+   },
+   "sort": 3
+  },
+  {
+   "code": "fm1201-d2",
+   "slot": "D2",
+   "name": "周五例会·围桌畅谈",
+   "src": "重做/无字底图_1201/周五例会/第二组/定稿/D2_89分_D2_重出_3_无字底图.png",
+   "fill_layout": "b_bigdate",
+   "fill_opts": {
+    "palette": "D"
+   },
+   "sort": 4
+  },
+  {
+   "code": "fm1201-d3",
+   "slot": "D3",
+   "name": "周五例会·台下笑声",
+   "src": "重做/无字底图_1201/周五例会/第二组/定稿/D3_87分_D3_重出_3_无字底图.png",
+   "fill_layout": "b_bigdate",
+   "fill_opts": {
+    "palette": "D"
+   },
+   "sort": 5
+  },
+  {
+   "code": "fm1201-d5",
+   "slot": "D5",
+   "name": "周五例会·交换名片",
+   "src": "重做/无字底图_1201/周五例会/第二组/定稿/D5_89分_D5_重出_1_无字底图.png",
+   "fill_layout": "b_bigdate",
+   "fill_opts": {
+    "palette": "D"
+   },
+   "sort": 6
+  },
+  {
+   "code": "fm1201-b1",
+   "slot": "B1",
+   "name": "周五例会·红厅茶叙",
+   "src": "重做/无字底图_1201/周五例会/第二组/定稿/B1_89分_B1_重出_3_无字底图.png",
+   "fill_layout": "b_bigdate",
+   "fill_opts": {
+    "palette": "B"
+   },
+   "sort": 7
+  },
+  {
+   "code": "fm1201-b2",
+   "slot": "B2",
+   "name": "周五例会·红厅围桌",
+   "src": "重做/无字底图_1201/周五例会/第二组/定稿/B2_86分_B2_重出_1_无字底图.png",
+   "fill_layout": "b_bigdate",
+   "fill_opts": {
+    "palette": "B"
+   },
+   "sort": 8
+  },
+  {
+   "code": "fm1201-b3",
+   "slot": "B3",
+   "name": "周五例会·宴厅迎宾",
+   "src": "重做/无字底图_1201/周五例会/第二组/定稿/B3_88分_B3_重出_3_无字底图.png",
+   "fill_layout": "b_bigdate",
+   "fill_opts": {
+    "palette": "B"
+   },
+   "sort": 9
+  },
+  {
+   "code": "fm1201-a1",
+   "slot": "A1",
+   "name": "周五例会·书房围谈",
+   "src": "重做/无字底图_1201/周五例会/第二组/定稿/A1_86分_A1_原无字_1_无字底图.png",
+   "fill_layout": "a_leftcode",
+   "fill_opts": {
+    "palette": "A"
+   },
+   "sort": 10
+  },
+  {
+   "code": "fm1201-a2",
+   "slot": "A2",
+   "name": "周五例会·深蓝讲台",
+   "src": "重做/无字底图_1201/周五例会/第二组/定稿/A2_86分_A2_重出_2_无字底图.png",
+   "fill_layout": "a_leftcode",
+   "fill_opts": {
+    "palette": "A"
+   },
+   "sort": 11
+  },
+  {
+   "code": "fm1201-a3",
+   "slot": "A3",
+   "name": "周五例会·讲坛聆听",
+   "src": "重做/无字底图_1201/周五例会/第二组/定稿/A3_88分_A3_重出_2_无字底图.png",
+   "fill_layout": "a_leftcode",
+   "fill_opts": {
+    "palette": "A"
+   },
+   "sort": 12
+  },
+  {
+   "code": "fm1201-c1",
+   "slot": "C1",
+   "name": "周五例会·林间茶叙",
+   "src": "重做/无字底图_1201/周五例会/第二组/定稿/C1_85分_C1_原无字_1_无字底图.png",
+   "fill_layout": "c_card",
+   "fill_opts": {
+    "palette": "C"
+   },
+   "sort": 13
+  },
+  {
+   "code": "fm1201-c2",
+   "slot": "C2",
+   "name": "周五例会·花园会客",
+   "src": "重做/无字底图_1201/周五例会/第二组/定稿/C2_86分_C2_原无字_1_无字底图.png",
+   "fill_layout": "c_card",
+   "fill_opts": {
+    "palette": "C"
+   },
+   "sort": 14
+  },
+  {
+   "code": "fm1201-c3",
+   "slot": "C3",
+   "name": "周五例会·户外分享",
+   "src": "重做/无字底图_1201/周五例会/第二组/定稿/C3_86分_C3_原无字_1_无字底图.png",
+   "fill_layout": "c_card",
+   "fill_opts": {
+    "palette": "C"
+   },
+   "sort": 15
+  }
+ ]
+}

@@ -72,6 +72,10 @@ export type PosterTemplate = {
   version: number; uses: number; created_at: Date; updated_at: Date; purpose: Purpose; sig_box: number[] | null;
   /** 0054（指令 88）：「AI生成」标识位置 tr / tl / br / bl / strip；null = 用全局设置 */
   badge_pos?: string | null;
+  /** 0062（指令 115 第 3 步）：填字区版式 legacy / a_leftcode / b_bigdate / c_card；迁移前没有这一列 = legacy */
+  fill_layout?: string | null;
+  /** 0062：新版式的配色和程序标题（见 posterFill.tsx 的 FillOpts） */
+  fill_opts?: unknown;
 };
 /** 分类的列（festival_date 转成 'YYYY-MM-DD' 字符串，免得 date 被转成 JS 时间后差一天） */
 export const CAT_COLS = (a = '') => `${a}key, ${a}name, ${a}tier, ${a}sort, ${a}active, ${a}updated_at, ${a}purpose, to_char(${a}festival_date, 'YYYY-MM-DD') AS festival_date`;
@@ -83,11 +87,13 @@ export const imgUrl = (base: string, id: string, version: number, size: 't' | 'l
 export const uploadOn = (db: Db = getPool()) => getSetting<boolean>(db, UPLOAD_ON_KEY, false).then((v) => v === true);
 
 // ── 小程序清单（不要求登录） ─────────────────────────────────────────
-type Item = { id: string; name: string; thumb: string; large: string; layout?: number; slots?: true };
-const itemOf = (base: string, t: Pick<PosterTemplate, 'id' | 'name' | 'version' | 'layout'> & { box?: PosterTemplate['box'] }, withLayout = true): Item => ({
+type Item = { id: string; name: string; thumb: string; large: string; layout?: number; slots?: true; fill?: string };
+const itemOf = (base: string, t: Pick<PosterTemplate, 'id' | 'name' | 'version' | 'layout'> & { box?: PosterTemplate['box']; fill_layout?: string | null }, withLayout = true): Item => ({
   id: t.id, name: t.name, thumb: imgUrl(base, t.id, t.version, 't'), large: imgUrl(base, t.id, t.version, 'l'), ...(withLayout ? { layout: t.layout } : {}),
   // 三处空条模板（标题画在图上，出图不印活动名）：多给 slots: true；老包只读认识的字段，不受影响
-  ...(isSlotBox(t.box) ? { slots: true } : {})
+  ...(isSlotBox(t.box) ? { slots: true } : {}),
+  // 0062 新版式（填字区程序排，会印「本期主题 / 嘉宾」）：多给 fill（a_leftcode / b_bigdate / c_card）；老包不认，不受影响
+  ...(t.fill_layout && t.fill_layout !== 'legacy' ? { fill: t.fill_layout } : {})
 });
 
 const FEST_TIER1 = 4;
