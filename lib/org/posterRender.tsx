@@ -22,6 +22,7 @@ import { CrmError } from '@/lib/crm/events';
 import { codePng, eventAccess, whenText } from './service';
 import { DEFAULT_BOX, LARGE, fetchTemplateImage, getTemplate, isSlotBox, type SlotBox } from './posterTemplates';
 import { getOwnPoster, ownPosterBlocked } from './posterOwn';
+import { fillInfoOf, isFillLayout, parseFillOpts, renderFillPoster } from './posterFill';
 
 const W = LARGE.w;
 const H = LARGE.h;
@@ -490,6 +491,15 @@ export async function eventPosterPng(contactId: string, eventId: string, base?: 
   const tpl = await getTemplate(ev.poster_tpl, pool);
   if (!tpl) throw new CrmError('not_found', '这场活动选的海报模板找不到了');
   const [image, qr] = await Promise.all([fetchTemplateImage(tpl, 'l', base), codePng(ev.code, 'register', contactId)]);
+  // 0062 新版式（左文右码 / 大日期 / 白色浮卡）：填字区全部程序画；legacy（旧模板）照旧走下面
+  if (isFillLayout(tpl.fill_layout)) {
+    const opts = parseFillOpts(tpl.fill_opts);
+    const logo = await fetchLogo(o[0]?.logo_url, 144);
+    return renderFillPoster({
+      image, layout: tpl.fill_layout, opts, qr, badge: await aiBadgeConfig(pool), badgePos: tpl.badge_pos,
+      info: fillInfoOf(ev, o[0]?.name ?? '', opts, clean, logo)
+    });
+  }
   return renderPoster({
     image, box: tpl.box, ink: tpl.ink, qr, info, badge: await aiBadgeConfig(pool), badgePos: tpl.badge_pos
   });

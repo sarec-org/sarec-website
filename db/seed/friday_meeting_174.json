@@ -1,0 +1,223 @@
+{
+ "category": {
+  "key": "friday_meeting",
+  "name": "周五例会",
+  "tier": 1,
+  "sort": 0,
+  "purpose": "event"
+ },
+ "hide_codes": [
+  "e3-friday-01",
+  "e3-friday-02",
+  "e3-friday-03",
+  "e3-friday-04",
+  "e3-friday-05",
+  "e3-friday-06"
+ ],
+ "templates": [
+  {
+   "code": "fm1201-d6",
+   "slot": "D6",
+   "name": "周五例会·圆桌热议",
+   "src": "重做/周五例会样张_1130/D方向/底图/D6_r2_1.png",
+   "fill_layout": "b_bigdate",
+   "fill_opts": {
+    "palette": "D",
+    "painted": "周五例会"
+   },
+   "sort": 1
+  },
+  {
+   "code": "fm1201-d4",
+   "slot": "D4",
+   "name": "周五例会·举杯交流",
+   "src": "重做/周五例会样张_1130/D方向/底图/D4_r2_3.png",
+   "fill_layout": "b_bigdate",
+   "fill_opts": {
+    "palette": "D",
+    "painted": "周五例会"
+   },
+   "sort": 2
+  },
+  {
+   "code": "fm1201-d1",
+   "slot": "D1",
+   "name": "周五例会·握手寒暄",
+   "src": "重做/周五例会样张_1130/D方向/底图/D1_r2_1.png",
+   "fill_layout": "a_leftcode",
+   "fill_opts": {
+    "palette": "D",
+    "painted": "周五例会"
+   },
+   "sort": 3
+  },
+  {
+   "code": "fm1201-d2",
+   "slot": "D2",
+   "name": "周五例会·围桌畅谈",
+   "src": "重做/周五例会样张_1130/D方向/底图/D2_r2_3.png",
+   "fill_layout": "a_leftcode",
+   "fill_opts": {
+    "palette": "D",
+    "painted": "周五例会"
+   },
+   "sort": 4
+  },
+  {
+   "code": "fm1201-d3",
+   "slot": "D3",
+   "name": "周五例会·台下笑声",
+   "src": "重做/周五例会样张_1130/D方向/底图/D3_r2_1.png",
+   "fill_layout": "a_leftcode",
+   "fill_opts": {
+    "palette": "D",
+    "painted": "周五例会"
+   },
+   "sort": 5
+  },
+  {
+   "code": "fm1201-d5",
+   "slot": "D5",
+   "name": "周五例会·交换名片",
+   "src": "重做/周五例会样张_1130/D方向/底图/D5_r2_2.png",
+   "fill_layout": "b_bigdate",
+   "fill_opts": {
+    "palette": "D",
+    "painted": "周五例会"
+   },
+   "sort": 6
+  },
+  {
+   "code": "fm1201-b1",
+   "slot": "B1",
+   "name": "周五例会·红厅茶叙",
+   "src": "重做/周五例会样张_1130/底图/B1_r3_2.png",
+   "fill_layout": "b_bigdate",
+   "fill_opts": {
+    "palette": "B",
+    "painted": "周五例会"
+   },
+   "sort": 7
+  },
+  {
+   "code": "fm1201-b2",
+   "slot": "B2",
+   "name": "周五例会·红厅围桌",
+   "src": "重做/周五例会样张_1130/底图/B2_r2_3.png",
+   "fill_layout": "b_bigdate",
+   "fill_opts": {
+    "palette": "B",
+    "painted": "周五例会"
+   },
+   "sort": 8
+  },
+  {
+   "code": "fm1201-b3",
+   "slot": "B3",
+   "name": "周五例会·宴厅迎宾",
+   "src": "重做/周五例会样张_1130/底图/B3_r2_1.png",
+   "fill_layout": "b_bigdate",
+   "fill_opts": {
+    "palette": "B",
+    "painted": "周五例会"
+   },
+   "sort": 9
+  },
+  {
+   "code": "fm1201-a1",
+   "slot": "A1",
+   "name": "周五例会·书房围谈",
+   "src": "重做/周五例会样张_1130/底图/A1_r3_1.png",
+   "fill_layout": "a_leftcode",
+   "fill_opts": {
+    "palette": "A",
+    "title": {
+     "text": "周五例会",
+     "en": "FRIDAY MEMBERS MEETING",
+     "font": "serif"
+    }
+   },
+   "sort": 10
+  },
+  {
+   "code": "fm1201-a2",
+   "slot": "A2",
+   "name": "周五例会·深蓝讲台",
+   "src": "重做/周五例会样张_1130/底图/A2_r3_2.png",
+   "fill_layout": "a_leftcode",
+   "fill_opts": {
+    "palette": "A",
+    "title": {
+     "text": "周五例会",
+     "en": "FRIDAY MEMBERS MEETING",
+     "font": "serif"
+    }
+   },
+   "sort": 11
+  },
+  {
+   "code": "fm1201-a3",
+   "slot": "A3",
+   "name": "周五例会·讲坛聆听",
+   "src": "重做/周五例会样张_1130/底图/A3_r5_2.png",
+   "fill_layout": "a_leftcode",
+   "fill_opts": {
+    "palette": "A",
+    "title": {
+     "text": "周五例会",
+     "en": "FRIDAY MEMBERS MEETING",
+     "font": "serif"
+    }
+   },
+   "sort": 12
+  },
+  {
+   "code": "fm1201-c1",
+   "slot": "C1",
+   "name": "周五例会·林间茶叙",
+   "src": "重做/周五例会样张_1130/底图/C1_r3_2.png",
+   "fill_layout": "c_card",
+   "fill_opts": {
+    "palette": "C",
+    "title": {
+     "text": "周五例会",
+     "en": "FRIDAY MEMBERS MEETING",
+     "font": "sans"
+    }
+   },
+   "sort": 13
+  },
+  {
+   "code": "fm1201-c2",
+   "slot": "C2",
+   "name": "周五例会·花园会客",
+   "src": "重做/周五例会样张_1130/底图/C2_r3_2.png",
+   "fill_layout": "c_card",
+   "fill_opts": {
+    "palette": "C",
+    "title": {
+     "text": "周五例会",
+     "en": "FRIDAY MEMBERS MEETING",
+     "font": "sans"
+    }
+   },
+   "sort": 14
+  },
+  {
+   "code": "fm1201-c3",
+   "slot": "C3",
+   "name": "周五例会·户外分享",
+   "src": "重做/周五例会样张_1130/底图/C3_r3_2.png",
+   "fill_layout": "c_card",
+   "fill_opts": {
+    "palette": "C",
+    "title": {
+     "text": "周五例会",
+     "en": "FRIDAY MEMBERS MEETING",
+     "font": "sans"
+    }
+   },
+   "sort": 15
+  }
+ ]
+}
