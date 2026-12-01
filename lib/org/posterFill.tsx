@@ -269,22 +269,51 @@ export function fillInfoOf(ev: { title: string; theme?: string | null; guest?: s
   };
 }
 
-/** 大标题排法：2–12 字一行（宽 ≤ 952，字号 72–150，按字数自动缩放）；更长的（只有分类名超长才会）两行，每行尽量等长，最大 116、最小 72 */
+/**
+ * 大标题排法（指令 128，12/1 调）：
+ * - 7 字以内一行，按宽度 952 自动缩放，最大 150；
+ * - 8 字以上断成两行：只在词与词之间断（Intl.Segmenter 中文分词），不把单字词（「南」「会」这类）和它旁边的词拆开，
+ *   优先在标点 / 空格处断，其次两行等宽；两行字号 = 能放下的最大值，最大 130，不低于 4 字一行时字号的 70%（放不下才更小）。
+ */
 function bigTitleLayout(text: string, f: Face): { lines: string[]; size: number; track: number; width: number } {
   const maxw = W - 2 * M;
   const track = 0.06;
-  const one = Math.floor(maxw / Math.max(1, tw(f, text, 1, track)));
-  if (one >= 72) {
-    const size = Math.min(150, one);
+  const chars = Array.from(text);
+  const fitSize = (ls: string[]) => Math.floor(maxw / Math.max(1, ...ls.map((l) => tw(f, l, 1, track))));
+  if (chars.length < 8) {
+    const size = Math.min(150, fitSize([text]));
     return { lines: [text], size, track, width: tw(f, text, size, track) };
   }
-  let size = 116;
-  let lines = wrapLines(text, f, size, maxw, track, 2, true);
-  while (size > 72 && (lines.length > 2 || lines[lines.length - 1].endsWith('…'))) {
-    size -= 4;
-    lines = wrapLines(text, f, size, maxw, track, 2, true);
+  const four = Math.min(150, fitSize(['四个字字']));
+  const floor = Math.round(four * 0.7);
+  const segs = segmentWords(text);
+  let best: { score: number; lines: string[] } | null = null;
+  let acc = '';
+  for (let i = 0; i < segs.length - 1; i++) {
+    acc += segs[i];
+    const a = rstrip(acc);
+    const b = lstrip(segs.slice(i + 1).join(''));
+    if (!a || !b || NO_HEAD.has(b[0]) || NO_TAIL.has(a[a.length - 1])) continue;
+    const single = (x: string) => Array.from(x.trim()).length === 1 && CJK.test(x);
+    const glued = single(segs[i]) || single(segs[i + 1]);
+    const punct = /[：:，,、；;\s]$/.test(acc);
+    const wa = tw(f, a, 1, track);
+    const wb = tw(f, b, 1, track);
+    // 一样等宽时上长下短（「南加州商业地产 / 投资分享会」）
+    const score = Math.abs(wa - wb) + (wa < wb ? 0.5 : 0) + (glued ? 1000 : 0) - (punct ? 3 : 0);
+    if (!best || score < best.score) best = { score, lines: [a, b] };
   }
+  const lines = best ? best.lines : wrapLines(text, f, 100, maxw, track, 2, true);
+  let size = Math.min(130, fitSize(lines));
+  if (size < floor) size = Math.max(60, size); // 放不下 70% 才更小（只有超长分类名会碰到）
   return { lines, size, track, width: Math.max(...lines.map((l) => tw(f, l, size, track))) };
+}
+
+/** 中文分词（Node / Vercel 自带 ICU）；不支持时退回按字 */
+function segmentWords(text: string): string[] {
+  const Seg = (Intl as unknown as { Segmenter?: new (l: string, o: { granularity: string }) => { segment: (s: string) => Iterable<{ segment: string }> } }).Segmenter;
+  if (!Seg) return Array.from(text);
+  return Array.from(new Seg('zh', { granularity: 'word' }).segment(text), (x) => x.segment);
 }
 
 // ── 画 ───────────────────────────────────────────────────────────────
@@ -370,9 +399,11 @@ export async function renderFillPoster(o: {
   const bt = o.opts?.painted ? '' : t.bigTitle;
   if (bt) {
     const plate = isC ? '#FAF8F3' : (st.plate ?? NAVY);
-    under.push(<div key="tplate" style={{ display: 'flex', position: 'absolute', left: 0, top: 0, width: W, height: 500 }}>{vGradient(0, 500, plate, (y) => (isC ? 0.78 : 0.82) * smooth(1 - Math.max(0, (y - 300) / 200)), 24)}</div>);
     const big = bigTitleLayout(bt, B);
     const top0 = 150;
+    // 托底：到标题下沿还是实的，再往下 200 渐隐（两行标题时整块往下扩）
+    const tb = Math.max(300, top0 + Math.round(big.size * (1.12 * (big.lines.length - 1) + 1.26)) + 10);
+    under.push(<div key="tplate" style={{ display: 'flex', position: 'absolute', left: 0, top: 0, width: W, height: tb + 200 }}>{vGradient(0, tb + 200, plate, (y) => (isC ? 0.78 : 0.82) * smooth(1 - Math.max(0, (y - tb) / 200)), 24)}</div>);
     let y = top0;
     let lastTop = top0;
     for (const line of big.lines) {
@@ -396,7 +427,7 @@ export async function renderFillPoster(o: {
         els.push(<div key={k++} style={{ ...common, color: 'transparent', WebkitTextStroke: `1px rgba(255,244,214,0.55)` }}>{line}</div>);
       }
       lastTop = y;
-      y += Math.round(big.size * 1.22);
+      y += Math.round(big.size * 1.12);
     }
     // 最后一行字形下沿（约 1.26 em）往下 22
     const yb = lastTop + Math.round(big.size * 1.26) + 22;
