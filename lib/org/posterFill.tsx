@@ -249,7 +249,8 @@ export function fillInfoOf(ev: { title: string; theme?: string | null; guest?: s
   const lang: 'zh' | 'en' = opts?.lang ?? (CJK.test(`${title}${theme}`) || !/[A-Za-z]/.test(`${title}${theme}`) ? 'zh' : 'en');
   // 大标题（指令 128）：活动标题 2–12 字直接用；超过 12 字（或空）用分类名
   const fallback = clean(categoryName || opts?.title?.text || opts?.painted) || title;
-  const bigTitle = title && Array.from(title).length <= 12 ? title : fallback;
+  // 字数按「中文 1、英文 / 数字 / 空格 0.5」算（英文标题「Friday Members Meeting」算 11 字）
+  const bigTitle = title && titleUnits(title) <= 12 ? title : fallback;
   // 已经当大标题印了的不再当主题印一遍；底图画死了标题的老素材（painted）：活动名和它一样、或只是加了日期 / 期数，也不重复
   const shown = opts?.painted ? clean(opts.painted) : bigTitle;
   const sameAsTitle = !title || title === shown || (shown && title.replace(/\s+/g, '').replace(shown, '').replace(/[\d\s.\-/月日号第期年（）()·:：]/g, '') === '');
@@ -278,9 +279,8 @@ export function fillInfoOf(ev: { title: string; theme?: string | null; guest?: s
 function bigTitleLayout(text: string, f: Face): { lines: string[]; size: number; track: number; width: number } {
   const maxw = W - 2 * M;
   const track = 0.06;
-  const chars = Array.from(text);
   const fitSize = (ls: string[]) => Math.floor(maxw / Math.max(1, ...ls.map((l) => tw(f, l, 1, track))));
-  if (chars.length < 8) {
+  if (titleUnits(text) < 8) {
     const size = Math.min(150, fitSize([text]));
     return { lines: [text], size, track, width: tw(f, text, size, track) };
   }
@@ -307,6 +307,11 @@ function bigTitleLayout(text: string, f: Face): { lines: string[]; size: number;
   let size = Math.min(130, fitSize(lines));
   if (size < floor) size = Math.max(60, size); // 放不下 70% 才更小（只有超长分类名会碰到）
   return { lines, size, track, width: Math.max(...lines.map((l) => tw(f, l, size, track))) };
+}
+
+/** 标题字数：中文（含全角）算 1，其他（英文、数字、空格、半角标点）算 0.5 */
+export function titleUnits(s: string): number {
+  return Array.from(s).reduce((n, ch) => n + (/[\u2e80-\uffff]/.test(ch) ? 1 : 0.5), 0);
 }
 
 /** 中文分词（Node / Vercel 自带 ICU）；不支持时退回按字 */
@@ -370,7 +375,8 @@ export async function renderFillPoster(o: {
     address = parts.slice(1).join(' ');
   }
   const ADDR = 28;
-  const addr = address ? addressLines(address, R, ADDR, isC ? colw - 80 : colw) : [];
+  // 地址最多 3 行（长地址宁可多一行也不把城市、邮编截掉）
+  const addr = address ? addressLines(address, R, ADDR, isC ? colw - 80 : colw, 3) : [];
   const infoH = lay === 'b_bigdate' ? 112 + 18 + 44 + addr.length * 38 : lay === 'a_leftcode' ? 60 + 52 + 16 + 44 + addr.length * 38 : 52 + 52 + 16 + 44 + addr.length * 38;
   const infoTop = bottom - Math.max(infoH, QS + 40);
   const ruleY = infoTop - 28;
