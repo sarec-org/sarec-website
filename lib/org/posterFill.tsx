@@ -195,7 +195,7 @@ function partsAt(d: Date, tz: string) {
   const p = new Intl.DateTimeFormat('en-US', { timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', hourCycle: 'h23', weekday: 'short' }).formatToParts(new Date(d));
   const g = (k: string) => p.find((x) => x.type === k)?.value ?? '';
   const wk = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(g('weekday'));
-  return { month: Number(g('month')), day: Number(g('day')), hour: Number(g('hour')) % 24, minute: Number(g('minute')), wk };
+  return { year: Number(g('year')), month: Number(g('month')), day: Number(g('day')), hour: Number(g('hour')) % 24, minute: Number(g('minute')), wk };
 }
 const zhPeriod = (h: number) => (h < 12 ? '上午' : h < 13 ? '中午' : h < 18 ? '下午' : '晚上');
 const h12 = (h: number, m: number) => `${h % 12 || 12}:${String(m).padStart(2, '0')}`;
@@ -220,7 +220,9 @@ export function dateTexts(start: Date, tz: string, lang: 'zh' | 'en') {
   return {
     date: lang === 'en' ? `${WK_EN[a.wk][0]}${WK_EN[a.wk].slice(1).toLowerCase()}, ${MON_EN[a.month - 1]} ${a.day}` : `${a.month}月${a.day}日 ${WK_ZH[a.wk]}`,
     dateBig: `${String(a.month).padStart(2, '0')}.${String(a.day).padStart(2, '0')}`,
-    weekday: lang === 'en' ? WK_EN[a.wk] : WK_ZH[a.wk]
+    weekday: lang === 'en' ? WK_EN[a.wk] : WK_ZH[a.wk],
+    /** 大日期版式星期前加年份（东哥视角审查：只写 12.04 转发后不知道哪年） */
+    year: String(a.year)
   };
 }
 
@@ -235,7 +237,7 @@ export type FillInfo = {
   /** 本期主题（主办方填的）；没有就用活动名（和模板标题一样的不重复印） */
   theme: string; themeLabel: boolean;
   guest: string;
-  date: string; dateBig: string; weekday: string; time: string;
+  date: string; dateBig: string; weekday: string; year?: string; time: string;
   place: string; address: string;
   organizer: string; organizerEn: string;
   logo: Buffer | null;
@@ -271,55 +273,59 @@ export function fillInfoOf(ev: { title: string; theme?: string | null; guest?: s
 }
 
 /**
- * 大标题排法（指令 128，12/1 调）：
- * - 7 字以内一行，按宽度 952 自动缩放，最大 150；
- * - 8 字以上断成两行：只在词与词之间断（Intl.Segmenter 中文分词），不把单字词（「南」「会」这类）和它旁边的词拆开，
- *   优先在标点 / 空格处断，其次两行等宽；两行字号 = 能放下的最大值，最大 130，不低于 4 字一行时字号的 70%（放不下才更小）。
+ * 大标题排法（标题参数.md v2；参照 填字.py title_lines）：
+ * - 标题区 y 132–372（高 240），最宽 952，字距 +3%，行距 1.18；
+ * - 单行字号 = min(140, 952 ÷ 字宽)；2–6 字（不含空格）永远一行；单行字号 < 96 且超过 6 字 → 两行；
+ * - 两行：标题里有「｜」按它断；否则在中间 ±7 字里按 §3 打分找断点（两行宽度差；空格 / 「：，、；」后 −8×字号；
+ *   「州市县省国区年届期季会」后、或下一行以「论坛 讲座 峰会 沙龙 大会 年会 分享 交流 投资 商业 年度」开头 −4×字号；
+ *   不拆英文单词、数字；避头尾）。字号从 140 往下每次 −2，到两行都放得下、总高 ≤ 240 为止（实际约 100），最小 60。
  */
-function bigTitleLayout(text: string, f: Face): { lines: string[]; size: number; track: number; width: number } {
-  const maxw = W - 2 * M;
-  const track = 0.06;
-  const fitSize = (ls: string[]) => Math.floor(maxw / Math.max(1, ...ls.map((l) => tw(f, l, 1, track))));
-  if (titleUnits(text) < 8) {
-    const size = Math.min(150, fitSize([text]));
-    return { lines: [text], size, track, width: tw(f, text, size, track) };
-  }
-  const four = Math.min(150, fitSize(['四个字字']));
-  const floor = Math.round(four * 0.7);
-  const segs = segmentWords(text);
-  let best: { score: number; lines: string[] } | null = null;
-  let acc = '';
-  for (let i = 0; i < segs.length - 1; i++) {
-    acc += segs[i];
-    const a = rstrip(acc);
-    const b = lstrip(segs.slice(i + 1).join(''));
+const TZONE = [132, 372] as const;
+const TMAXW = 952;
+const TTRACK = 0.03;
+const TGAP = 0.18;
+const NEXT_WORDS = ['论坛', '讲座', '峰会', '沙龙', '大会', '年会', '分享', '交流', '投资', '商业', '年度'];
+function splitTwo(text: string, f: Face, sz: number): string[] | null {
+  const c = Array.from(text);
+  const half = Math.floor(c.length / 2);
+  let best: { sc: number; l: string[] } | null = null;
+  for (let i = Math.max(1, half - 7); i <= Math.min(c.length - 1, half + 7); i++) {
+    const a = rstrip(c.slice(0, i).join(''));
+    const b = lstrip(c.slice(i).join(''));
     if (!a || !b || NO_HEAD.has(b[0]) || NO_TAIL.has(a[a.length - 1])) continue;
-    const single = (x: string) => Array.from(x.trim()).length === 1 && CJK.test(x);
-    const glued = single(segs[i]) || single(segs[i + 1]);
-    const punct = /[：:，,、；;\s]$/.test(acc);
-    const wa = tw(f, a, 1, track);
-    const wb = tw(f, b, 1, track);
-    // 一样等宽时上长下短（「南加州商业地产 / 投资分享会」）
-    const score = Math.abs(wa - wb) + (wa < wb ? 0.5 : 0) + (glued ? 1000 : 0) - (punct ? 3 : 0);
-    if (!best || score < best.score) best = { score, lines: [a, b] };
+    if (/[A-Za-z0-9]/.test(c[i - 1]) && /[A-Za-z0-9]/.test(c[i])) continue;
+    const wa = tw(f, a, sz, TTRACK);
+    const wb = tw(f, b, sz, TTRACK);
+    if (wa > TMAXW || wb > TMAXW) continue;
+    let sc = Math.abs(wa - wb);
+    if (/[\s：，、；:,;]/.test(c[i - 1])) sc -= sz * 8;
+    else if ('州市县省国区年届期季会'.includes(a[a.length - 1]) || NEXT_WORDS.some((w) => b.startsWith(w))) sc -= sz * 4;
+    if (!best || sc < best.sc) best = { sc, l: [a, b] };
   }
-  const lines = best ? best.lines : wrapLines(text, f, 100, maxw, track, 2, true);
-  let size = Math.min(130, fitSize(lines));
-  if (size < floor) size = Math.max(60, size); // 放不下 70% 才更小（只有超长分类名会碰到）
-  return { lines, size, track, width: Math.max(...lines.map((l) => tw(f, l, size, track))) };
+  return best ? best.l : null;
+}
+export function titleLines(text: string, f: Face): { lines: string[]; size: number } {
+  const zh = TZONE[1] - TZONE[0];
+  if (text.includes('｜')) {
+    const ls = text.split('｜').map((x) => x.trim()).filter(Boolean).slice(0, 2);
+    const w1 = Math.max(...ls.map((x) => tw(f, x, 1, TTRACK)));
+    return { lines: ls, size: Math.max(60, Math.min(140, Math.floor(TMAXW / w1), Math.floor(zh / (ls.length * (1 + TGAP))))) };
+  }
+  const n = Array.from(text.replace(/\s/g, '')).length;
+  const size = Math.min(140, Math.floor(TMAXW / Math.max(1e-6, tw(f, text, 1, TTRACK))));
+  if (size >= 96 || n <= 6) return { lines: [text], size: Math.max(60, size) };
+  for (let sz = 140; sz >= 60; sz -= 2) {
+    const ls = splitTwo(text, f, sz);
+    if (ls && 2 * sz * (1 + TGAP) <= zh) return { lines: ls, size: sz };
+  }
+  return { lines: wrapLines(text, f, 60, TMAXW, TTRACK, 2), size: 60 };
 }
 
 /** 标题字数：中文（含全角）算 1，其他（英文、数字、空格、半角标点）算 0.5 */
 export function titleUnits(s: string): number {
-  return Array.from(s).reduce((n, ch) => n + (/[\u2e80-\uffff]/.test(ch) ? 1 : 0.5), 0);
+  return Array.from(s.replace(/｜/g, '')).reduce((n, ch) => n + (/[\u2e80-\uffff]/.test(ch) ? 1 : 0.5), 0);
 }
 
-/** 中文分词（Node / Vercel 自带 ICU）；不支持时退回按字 */
-function segmentWords(text: string): string[] {
-  const Seg = (Intl as unknown as { Segmenter?: new (l: string, o: { granularity: string }) => { segment: (s: string) => Iterable<{ segment: string }> } }).Segmenter;
-  if (!Seg) return Array.from(text);
-  return Array.from(new Seg('zh', { granularity: 'word' }).segment(text), (x) => x.segment);
-}
 
 // ── 画 ───────────────────────────────────────────────────────────────
 const smooth = (t: number) => t * t * (3 - 2 * t);
@@ -374,10 +380,10 @@ export async function renderFillPoster(o: {
     place = (parts[0] ?? '').replace(/,$/, '');
     address = parts.slice(1).join(' ');
   }
-  const ADDR = 28;
+  const ADDR = 30; // 标题参数 v2 / 东哥视角审查：手机上地址偏小，28 → 30
   // 地址最多 3 行（长地址宁可多一行也不把城市、邮编截掉）
   const addr = address ? addressLines(address, R, ADDR, isC ? colw - 80 : colw, 3) : [];
-  const infoH = lay === 'b_bigdate' ? 112 + 18 + 44 + addr.length * 38 : lay === 'a_leftcode' ? 60 + 52 + 16 + 44 + addr.length * 38 : 52 + 52 + 16 + 44 + addr.length * 38;
+  const infoH = lay === 'b_bigdate' ? 112 + 18 + 44 + addr.length * 40 : lay === 'a_leftcode' ? 60 + 52 + 16 + 44 + addr.length * 38 : 52 + 52 + 16 + 44 + addr.length * 38;
   const infoTop = bottom - Math.max(infoH, QS + 40);
   const ruleY = infoTop - 28;
   const full = isC ? W - 2 * 48 - 88 : W - 2 * M;
@@ -400,56 +406,61 @@ export async function renderFillPoster(o: {
   }
 
   // 程序标题（A：深蓝托底＋金字居中；C：浅色托底＋深蓝字左对齐）
-  // 大标题（指令 128）：程序画，不画死在底图里。文字 = info.bigTitle（活动标题；超过 12 字用分类名）。
+  // 大标题（指令 128；标题参数.md v2）：程序画，不画死在底图里。文字 = info.bigTitle（活动标题；超过 12 字用分类名；「｜」手动断行）。
   // 底图上已经画了标题字的老素材（fill_opts.painted）不再叠一层。
   const bt = o.opts?.painted ? '' : t.bigTitle;
   if (bt) {
-    const plate = isC ? '#FAF8F3' : (st.plate ?? NAVY);
-    const big = bigTitleLayout(bt, B);
-    const top0 = 150;
-    // 托底：到标题下沿还是实的，再往下 200 渐隐（两行标题时整块往下扩）
-    const tb = Math.max(300, top0 + Math.round(big.size * (1.12 * (big.lines.length - 1) + 1.26)) + 10);
-    under.push(<div key="tplate" style={{ display: 'flex', position: 'absolute', left: 0, top: 0, width: W, height: tb + 200 }}>{vGradient(0, tb + 200, plate, (y) => (isC ? 0.78 : 0.82) * smooth(1 - Math.max(0, (y - tb) / 200)), 24)}</div>);
-    let y = top0;
-    let lastTop = top0;
-    for (const line of big.lines) {
-      const w = tw(B, line, big.size, big.track);
-      const x0 = isC ? M : W / 2 - w / 2;
-      const lh = (B.m.ascent + B.m.descent) * big.size;
-      const common = { position: 'absolute' as const, left: x0, top: y, height: Math.round(lh), lineHeight: `${lh}px`, display: 'flex', whiteSpace: 'pre' as const, fontFamily: 'NotoSansSC', fontWeight: 700, fontSize: big.size, letterSpacing: big.track * big.size };
-      const sw = Math.max(2, Math.round(big.size * 0.022));
-      if (isC) {
-        // C 方向（明亮）：深蓝字＋松石绿错位色块阴影
-        const off = Math.round(big.size * 0.05);
-        els.push(<div key={k++} style={{ ...common, left: x0 + off, top: y + off, color: TEAL }}>{line}</div>);
-        els.push(<div key={k++} style={{ ...common, color: NAVY }}>{line}</div>);
-      } else {
-        // 香槟金：底下一层深棕描边＋下移做厚度和投影，上面金三段渐变，最上一层细亮边
-        const gt = 0.36 * big.size;
-        const gb = 1.26 * big.size;
-        const at = (r: number) => `${(((gt + (gb - gt) * r) / lh) * 100).toFixed(1)}%`;
-        els.push(<div key={k++} style={{ ...common, top: y + Math.round(big.size * 0.045), color: '#3A2608', WebkitTextStroke: `${sw * 2}px #2A1A06`, textShadow: `0 ${Math.round(big.size * 0.06)}px ${Math.round(big.size * 0.12)}px rgba(0,0,0,0.6)` }}>{line}</div>);
-        els.push(<div key={k++} style={{ ...common, color: 'transparent', backgroundImage: `linear-gradient(to bottom, #FBEFC8 ${at(0)}, #E3C27E ${at(0.38)}, #B8873F ${at(0.7)}, #E9CD8C ${at(1)})`, backgroundClip: 'text' }}>{line}</div>);
-        els.push(<div key={k++} style={{ ...common, color: 'transparent', WebkitTextStroke: `1px rgba(255,244,214,0.55)` }}>{line}</div>);
-      }
-      lastTop = y;
-      y += Math.round(big.size * 1.12);
-    }
-    // 最后一行字形下沿（约 1.26 em）往下 22
-    const yb = lastTop + Math.round(big.size * 1.26) + 22;
-    const cx = W / 2;
-    const en = o.opts?.title?.en && bt === o.opts?.title?.text ? o.opts.title.en : '';
+    const { lines, size: sz } = titleLines(bt, B);
+    const lh = Math.round(sz * (1 + TGAP));
+    const g1 = 0.35 * sz; // 「国」字形上沿（距字的 la 顶）
+    const g3 = 1.26 * sz; // 「国」字形下沿
+    const blockH = (lines.length - 1) * lh + (g3 - g1);
+    const top = TZONE[0] + Math.round((TZONE[1] - TZONE[0] - blockH) / 2 - g1);
+    const lhPx = (B.m.ascent + B.m.descent) * sz;
+    const PAD = 64; // 暖光、投影的模糊不被裁成方框：四周留白
+    const lineBox = (line: string, y: number, extra: Record<string, unknown>) => {
+      const w = tw(B, line, sz, TTRACK);
+      return (
+        <div key={k++} style={{ position: 'absolute', left: Math.round(W / 2 - w / 2) - PAD, top: y - PAD, padding: PAD, display: 'flex' }}>
+          <div style={{ display: 'flex', height: Math.round(lhPx), lineHeight: `${lhPx}px`, whiteSpace: 'pre', fontFamily: 'NotoSansSC', fontWeight: 700, fontSize: sz, letterSpacing: TTRACK * sz, ...extra }}>{line}</div>
+        </div>
+      );
+    };
     if (isC) {
-      if (en) {
-        els.push(<div key={k++} style={{ position: 'absolute', left: M, top: yb + 4, width: 40, height: 4, background: TEAL, display: 'flex' }} />);
-        T(M + 56, yb - 6, en, B, 24, TEAL, 0.24);
-      }
+      // C（浅底）：浅色托底（y 0–440，250 起渐隐），深蓝黑体居中＋柔和投影，下面一条松石绿短线
+      under.push(<div key="tplate" style={{ display: 'flex', position: 'absolute', left: 0, top: 0, width: W, height: 440 }}>{vGradient(0, 440, '#FAF8F3', (y) => 0.78 * smooth(1 - Math.max(0, (y - 250) / 190)), 16)}</div>);
+      lines.forEach((line, i) => els.push(lineBox(line, top + i * lh, { color: NAVY, textShadow: '0 5px 8px rgba(15,31,51,0.28)' })));
+      const yl = top + (lines.length - 1) * lh + Math.round(g3) + 22;
+      els.push(<div key={k++} style={{ position: 'absolute', left: W / 2 - 60, top: yl, width: 120, height: 3, background: TEAL, display: 'flex' }} />);
     } else {
-      // 标题下一条细线：D 暖红、其他金色；有英文副题时线在副题下
-      let ly = yb + 6;
-      if (en) { Tc(cx, yb, en, R, 26, GOLD, 0.3); ly = yb + 50; }
-      const lw = Math.min(520, Math.max(240, big.width * 0.62));
-      els.push(<div key={k++} style={{ position: 'absolute', left: cx - lw / 2, top: ly - 1, width: lw, height: 2, display: 'flex', backgroundImage: `linear-gradient(to right, rgba(0,0,0,0), ${st.accent ?? GOLD} 20%, ${st.accent ?? GOLD} 80%, rgba(0,0,0,0))` }} />);
+      // A / D 深蓝托底、B 深红托底：y 0 处 42%，到 y 430 渐隐到 0
+      const scrim = pal === 'B' ? '#460C0C' : '#0A1424';
+      under.push(<div key="tplate" style={{ display: 'flex', position: 'absolute', left: 0, top: 0, width: W, height: 430 }}>{vGradient(0, 430, scrim, (y) => 0.42 * smooth(1 - y / 430), 16)}</div>);
+      const st2 = Math.max(1, Math.round((2 * sz) / 140));
+      const ring = (r: number, c: string) => [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]].map(([dx, dy]) => `${dx * r}px ${dy * r}px 0 ${c}`);
+      // 金字形上下沿在行框里的位置（渐变按「国」字上下沿 0–1）
+      const at = (r: number) => `${(((g1 + (g3 - g1) * r) / lhPx) * 100).toFixed(1)}%`;
+      lines.forEach((line, i) => {
+        const y = top + i * lh;
+        // 底层：细描边（深金棕）→ 亮金外圈 → 投影 → 身后暖光（text-shadow 列表里越靠前越在上）
+        els.push(lineBox(line, y, {
+          color: 'rgb(92,60,20)',
+          textShadow: [...ring(st2, 'rgb(92,60,20)'), ...ring(st2 + 1, 'rgb(255,236,190)'), '0 6px 9px rgba(5,10,20,0.55)', '0 0 18px rgba(201,165,103,0.18)'].join(', ')
+        }));
+        // 字面：竖向五段金渐变
+        els.push(lineBox(line, y, {
+          color: 'transparent', backgroundClip: 'text',
+          backgroundImage: `linear-gradient(180deg, rgb(255,241,200) ${at(0)}, rgb(233,200,128) ${at(0.38)}, rgb(196,150,72) ${at(0.62)}, rgb(150,104,40) ${at(0.82)}, rgb(214,176,108) ${at(1)})`
+        }));
+        // 斜面：上沿一道亮边、下沿一道暗边（只在字形内）
+        els.push(lineBox(line, y, {
+          color: 'transparent', backgroundClip: 'text',
+          backgroundImage: `linear-gradient(180deg, rgba(255,246,214,0.75) ${at(0)}, rgba(255,246,214,0) ${at(0.08)}, rgba(110,72,24,0) ${at(0.92)}, rgba(110,72,24,0.45) ${at(1)})`
+        }));
+      });
+      const yl = top + (lines.length - 1) * lh + Math.round(g3) + 22;
+      const uc = pal === 'B' ? PALE_GOLD : '#C8473A';
+      els.push(<div key={k++} style={{ position: 'absolute', left: W / 2 - 60, top: yl, width: 120, height: 3, background: uc, display: 'flex' }} />);
     }
   }
 
@@ -492,7 +503,7 @@ export async function renderFillPoster(o: {
     T(tx, y - 18, t.dateBig, B, 112, PALE_GOLD, -0.02);
     const bx = tx + tw(B, t.dateBig, 112, -0.02) + 28;
     els.push(<div key={k++} style={{ position: 'absolute', left: bx - 15, top: y + 8, width: 2, height: 96, background: st.rule, display: 'flex' }} />);
-    T(bx + 6, y + 6, t.weekday, B, 36, st.ink, 0.04);
+    T(bx + 6, y + 6, (t.year ? `${t.year} · ` : '') + t.weekday, B, 36, st.ink, 0.04);
     const tm = fitOne(t.time, R, 34, 28, qx - 40 - (bx + 6), 0.02);
     T(bx + 6, y + 56, tm.text, R, tm.size, st.ink, 0.02);
     y += 112 + 18;
@@ -506,7 +517,7 @@ export async function renderFillPoster(o: {
   }
   const pf = fitOne(place, B, 34, 30, colw - (isC ? 50 : 0), 0.02);
   T(tx, y, pf.text, B, pf.size, st.ink, 0.02); y += 44;
-  for (const l of addr) { T(tx, y, l, R, ADDR, isC ? st.sub : st.ink, 0.01); y += 38; }
+  for (const l of addr) { T(tx, y, l, R, ADDR, isC ? st.sub : st.ink, 0.01); y += 40; }
 
   // 码卡＋「扫码报名」
   const qy = infoTop - 6;
