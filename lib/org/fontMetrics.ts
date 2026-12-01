@@ -9,6 +9,8 @@ export type Metrics = {
   ascent: number;
   descent: number;
   adv: (cp: number) => number;
+  /** 字库里有没有这个字（子集字体里没有的字要回退到别的字体量宽） */
+  has: (cp: number) => boolean;
 };
 
 export function parseMetrics(buf: Buffer): Metrics {
@@ -85,6 +87,7 @@ export function parseMetrics(buf: Buffer): Metrics {
   };
   return {
     upm, ascent, descent,
+    has: (cp: number) => glyphOf(cp) !== 0,
     adv: (cp: number) => {
       let v = cache.get(cp);
       if (v == null) {
@@ -97,12 +100,13 @@ export function parseMetrics(buf: Buffer): Metrics {
 }
 
 /** 一行字的宽（px）：track 是字距（字号的比例，0.12 = 12%），和参照实现一样只加在字与字之间 */
-export function measure(m: Metrics, text: string, size: number, track = 0): number {
+export function measure(m: Metrics, text: string, size: number, track = 0, fallback?: Metrics): number {
   if (!text) return 0;
   let w = 0;
   let n = 0;
   for (const ch of text) {
-    w += m.adv(ch.codePointAt(0)!);
+    const cp = ch.codePointAt(0)!;
+    w += fallback && !m.has(cp) ? fallback.adv(cp) : m.adv(cp);
     n++;
   }
   return w * size + track * size * (n - 1);
