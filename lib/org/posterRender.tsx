@@ -495,9 +495,10 @@ export async function eventPosterPng(contactId: string, eventId: string, base?: 
   if (isFillLayout(tpl.fill_layout)) {
     const opts = parseFillOpts(tpl.fill_opts);
     const logo = await fetchLogo(o[0]?.logo_url, 144);
+    const { rows: cat } = await pool.query<{ name: string }>(`SELECT name FROM poster_categories WHERE key = $1`, [tpl.category_key]);
     return renderFillPoster({
       image, layout: tpl.fill_layout, opts, qr, badge: await aiBadgeConfig(pool), badgePos: tpl.badge_pos,
-      info: fillInfoOf(ev, o[0]?.name ?? '', opts, clean, logo)
+      info: fillInfoOf(ev, o[0]?.name ?? '', opts, clean, logo, cat[0]?.name ?? '')
     });
   }
   return renderPoster({

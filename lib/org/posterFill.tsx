@@ -230,6 +230,8 @@ export const SAREC_EN = 'SINO-AMERICAN REAL ESTATE CHAMBER';
 
 export type FillInfo = {
   lang: 'zh' | 'en';
+  /** 大标题（程序画）：活动标题；超过 12 字用分类名 */
+  bigTitle: string;
   /** 本期主题（主办方填的）；没有就用活动名（和模板标题一样的不重复印） */
   theme: string; themeLabel: boolean;
   guest: string;
@@ -241,19 +243,22 @@ export type FillInfo = {
 
 /** 活动 → 新版式要印的字 */
 export function fillInfoOf(ev: { title: string; theme?: string | null; guest?: string | null; starts_at: Date; ends_at: Date | null; timezone: string; location_name: string | null; address: string | null },
-  organizer: string, opts: FillOpts | null, clean: (s: string | null | undefined) => string, logo: Buffer | null): FillInfo {
+  organizer: string, opts: FillOpts | null, clean: (s: string | null | undefined) => string, logo: Buffer | null, categoryName = ''): FillInfo {
   const title = clean(ev.title);
   const theme = clean(ev.theme);
   const lang: 'zh' | 'en' = opts?.lang ?? (CJK.test(`${title}${theme}`) || !/[A-Za-z]/.test(`${title}${theme}`) ? 'zh' : 'en');
-  const painted = clean(opts?.title?.text || opts?.painted);
-  // 活动名和模板标题（周五例会）一样、或只是在它前后加了日期 / 期数，就不当主题再印一遍
-  const sameAsTitle = !title || title === painted || (painted && title.replace(/\s+/g, '').replace(painted, '').replace(/[\d\s.\-/月日号第期年（）()·:：]/g, '') === '');
+  // 大标题（指令 128）：活动标题 2–12 字直接用；超过 12 字（或空）用分类名
+  const fallback = clean(categoryName || opts?.title?.text || opts?.painted) || title;
+  const bigTitle = title && Array.from(title).length <= 12 ? title : fallback;
+  // 已经当大标题印了的不再当主题印一遍；底图画死了标题的老素材（painted）：活动名和它一样、或只是加了日期 / 期数，也不重复
+  const shown = opts?.painted ? clean(opts.painted) : bigTitle;
+  const sameAsTitle = !title || title === shown || (shown && title.replace(/\s+/g, '').replace(shown, '').replace(/[\d\s.\-/月日号第期年（）()·:：]/g, '') === '');
   let guest = clean(ev.guest);
   if (guest && !/^(主讲|分享|特邀|嘉宾|主持|Speaker|Guest|Host)/i.test(guest)) guest = (lang === 'en' ? 'Speaker  ' : '主讲嘉宾  ') + guest;
   const tz = ev.timezone || 'America/Los_Angeles';
   const org = clean(organizer);
   return {
-    lang,
+    lang, bigTitle,
     theme: theme || (sameAsTitle ? '' : title), themeLabel: !!theme,
     guest,
     ...dateTexts(ev.starts_at, tz, lang),
@@ -262,6 +267,24 @@ export function fillInfoOf(ev: { title: string; theme?: string | null; guest?: s
     organizer: org, organizerEn: SAREC_NAMES.includes(org) ? SAREC_EN : '',
     logo
   };
+}
+
+/** 大标题排法：2–12 字一行（宽 ≤ 952，字号 72–150，按字数自动缩放）；更长的（只有分类名超长才会）两行，每行尽量等长，最大 116、最小 72 */
+function bigTitleLayout(text: string, f: Face): { lines: string[]; size: number; track: number; width: number } {
+  const maxw = W - 2 * M;
+  const track = 0.06;
+  const one = Math.floor(maxw / Math.max(1, tw(f, text, 1, track)));
+  if (one >= 72) {
+    const size = Math.min(150, one);
+    return { lines: [text], size, track, width: tw(f, text, size, track) };
+  }
+  let size = 116;
+  let lines = wrapLines(text, f, size, maxw, track, 2, true);
+  while (size > 72 && (lines.length > 2 || lines[lines.length - 1].endsWith('…'))) {
+    size -= 4;
+    lines = wrapLines(text, f, size, maxw, track, 2, true);
+  }
+  return { lines, size, track, width: Math.max(...lines.map((l) => tw(f, l, size, track))) };
 }
 
 // ── 画 ───────────────────────────────────────────────────────────────
@@ -342,38 +365,54 @@ export async function renderFillPoster(o: {
   }
 
   // 程序标题（A：深蓝托底＋金字居中；C：浅色托底＋深蓝字左对齐）
-  const title = o.opts?.title;
-  if (title?.text) {
-    if (title.font === 'serif') {
-      // TODO(思源宋体)：东哥同意下载 Noto Serif SC 后换成宋体 Heavy；现在先用黑体 Bold
-      under.push(<div key="tplate" style={{ display: 'flex', position: 'absolute', left: 0, top: 0, width: W, height: 480 }}>{vGradient(0, 480, NAVY, (y) => 0.82 * smooth(1 - Math.max(0, (y - 300) / 180)), 24)}</div>);
-      const size = 150;
-      const tr = 0.08;
-      const w = tw(B, title.text, size, tr);
-      const x0 = W / 2 - w / 2;
-      const lh = (B.m.ascent + B.m.descent) * size;
-      const common = { position: 'absolute' as const, left: x0, height: Math.round(lh), lineHeight: `${lh}px`, display: 'flex', whiteSpace: 'nowrap' as const, fontFamily: 'NotoSansSC', fontWeight: 700, fontSize: size, letterSpacing: tr * size };
-      els.push(<div key={k++} style={{ ...common, top: 155, color: 'rgba(5,10,20,0.55)', filter: 'blur(6px)' }}>{title.text}</div>);
-      // 金三段渐变：字形上沿（约 0.36 em）到下沿（约 1.26 em）之间 0 / 45% / 75% / 100%
-      const gt = 0.36 * size;
-      const gb = 1.26 * size;
-      const at = (r: number) => `${(((gt + (gb - gt) * r) / lh) * 100).toFixed(1)}%`;
-      els.push(<div key={k++} style={{ ...common, top: 150, color: 'transparent', backgroundImage: `linear-gradient(to bottom, #F6E3B0 ${at(0)}, #C9A567 ${at(0.45)}, #A3793A ${at(0.75)}, #D6B476 ${at(1)})`, backgroundClip: 'text' }}>{title.text}</div>);
-      let y = 150 + Math.round(size * 1.26) + 26;
-      if (title.en) Tc(W / 2, y, title.en, R, 26, GOLD, 0.3);
-      y += 50;
-      const cx = W / 2;
-      els.push(<div key={k++} style={{ position: 'absolute', left: cx - 150, top: y - 1, width: 136, height: 2, background: GOLD, display: 'flex' }} />);
-      els.push(<div key={k++} style={{ position: 'absolute', left: cx + 14, top: y - 1, width: 136, height: 2, background: GOLD, display: 'flex' }} />);
-      els.push(<div key={k++} style={{ position: 'absolute', left: cx - 5, top: y - 5, width: 10, height: 10, background: GOLD, transform: 'rotate(45deg)', display: 'flex' }} />);
+  // 大标题（指令 128）：程序画，不画死在底图里。文字 = info.bigTitle（活动标题；超过 12 字用分类名）。
+  // 底图上已经画了标题字的老素材（fill_opts.painted）不再叠一层。
+  const bt = o.opts?.painted ? '' : t.bigTitle;
+  if (bt) {
+    const plate = isC ? '#FAF8F3' : (st.plate ?? NAVY);
+    under.push(<div key="tplate" style={{ display: 'flex', position: 'absolute', left: 0, top: 0, width: W, height: 500 }}>{vGradient(0, 500, plate, (y) => (isC ? 0.78 : 0.82) * smooth(1 - Math.max(0, (y - 300) / 200)), 24)}</div>);
+    const big = bigTitleLayout(bt, B);
+    const top0 = 150;
+    let y = top0;
+    let lastTop = top0;
+    for (const line of big.lines) {
+      const w = tw(B, line, big.size, big.track);
+      const x0 = isC ? M : W / 2 - w / 2;
+      const lh = (B.m.ascent + B.m.descent) * big.size;
+      const common = { position: 'absolute' as const, left: x0, top: y, height: Math.round(lh), lineHeight: `${lh}px`, display: 'flex', whiteSpace: 'pre' as const, fontFamily: 'NotoSansSC', fontWeight: 700, fontSize: big.size, letterSpacing: big.track * big.size };
+      const sw = Math.max(2, Math.round(big.size * 0.022));
+      if (isC) {
+        // C 方向（明亮）：深蓝字＋松石绿错位色块阴影
+        const off = Math.round(big.size * 0.05);
+        els.push(<div key={k++} style={{ ...common, left: x0 + off, top: y + off, color: TEAL }}>{line}</div>);
+        els.push(<div key={k++} style={{ ...common, color: NAVY }}>{line}</div>);
+      } else {
+        // 香槟金：底下一层深棕描边＋下移做厚度和投影，上面金三段渐变，最上一层细亮边
+        const gt = 0.36 * big.size;
+        const gb = 1.26 * big.size;
+        const at = (r: number) => `${(((gt + (gb - gt) * r) / lh) * 100).toFixed(1)}%`;
+        els.push(<div key={k++} style={{ ...common, top: y + Math.round(big.size * 0.045), color: '#3A2608', WebkitTextStroke: `${sw * 2}px #2A1A06`, textShadow: `0 ${Math.round(big.size * 0.06)}px ${Math.round(big.size * 0.12)}px rgba(0,0,0,0.6)` }}>{line}</div>);
+        els.push(<div key={k++} style={{ ...common, color: 'transparent', backgroundImage: `linear-gradient(to bottom, #FBEFC8 ${at(0)}, #E3C27E ${at(0.38)}, #B8873F ${at(0.7)}, #E9CD8C ${at(1)})`, backgroundClip: 'text' }}>{line}</div>);
+        els.push(<div key={k++} style={{ ...common, color: 'transparent', WebkitTextStroke: `1px rgba(255,244,214,0.55)` }}>{line}</div>);
+      }
+      lastTop = y;
+      y += Math.round(big.size * 1.22);
+    }
+    // 最后一行字形下沿（约 1.26 em）往下 22
+    const yb = lastTop + Math.round(big.size * 1.26) + 22;
+    const cx = W / 2;
+    const en = o.opts?.title?.en && bt === o.opts?.title?.text ? o.opts.title.en : '';
+    if (isC) {
+      if (en) {
+        els.push(<div key={k++} style={{ position: 'absolute', left: M, top: yb + 4, width: 40, height: 4, background: TEAL, display: 'flex' }} />);
+        T(M + 56, yb - 6, en, B, 24, TEAL, 0.24);
+      }
     } else {
-      under.push(<div key="tplate" style={{ display: 'flex', position: 'absolute', left: 0, top: 0, width: W, height: 440 }}>{vGradient(0, 440, '#FAF8F3', (y) => 0.78 * (1 - Math.max(0, (y - 250) / 190)), 12)}</div>);
-      const size = 156;
-      T(M + 8, 132 + 8, title.text, B, size, TEAL, 0.04);
-      T(M, 132, title.text, B, size, NAVY, 0.04);
-      const yb = 132 + Math.round(size * 1.256) + 22;
-      els.push(<div key={k++} style={{ position: 'absolute', left: M, top: yb + 4, width: 40, height: 4, background: TEAL, display: 'flex' }} />);
-      if (title.en) T(M + 56, yb - 6, title.en, B, 24, TEAL, 0.24);
+      // 标题下一条细线：D 暖红、其他金色；有英文副题时线在副题下
+      let ly = yb + 6;
+      if (en) { Tc(cx, yb, en, R, 26, GOLD, 0.3); ly = yb + 50; }
+      const lw = Math.min(520, Math.max(240, big.width * 0.62));
+      els.push(<div key={k++} style={{ position: 'absolute', left: cx - lw / 2, top: ly - 1, width: lw, height: 2, display: 'flex', backgroundImage: `linear-gradient(to right, rgba(0,0,0,0), ${st.accent ?? GOLD} 20%, ${st.accent ?? GOLD} 80%, rgba(0,0,0,0))` }} />);
     }
   }
 
