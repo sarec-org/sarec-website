@@ -53,10 +53,19 @@ export async function eventSlidesState(slug: string, contactId: string | null) {
   const docs = await docsFor([ev.id]);
   const pub = docs.filter(visible);
   const isLecture = ev.is_lecture || pub.length > 0;
-  if (!isLecture) return { isLecture: false, slides: null };
-  const skipped = (await skippedSlideEvents()).includes(ev.id);
   const s = contactId ? await staffFor(contactId).catch(() => null) : null;
   const canUpload = staffCan(s, 'ops');
+  if (!isLecture) {
+    // 认不出是讲座（没选讲座模板、标题也没关键词）：普通人不出这一块；运营看到细细一行「这场有课件？上传课件 ›」，
+    // 免得真讲座因为标题没写「讲座」就传不上（传了公开课件后这场就算讲座了）
+    if (!canUpload) return { isLecture: false, slides: null };
+    return {
+      isLecture: false,
+      slides: { status: 'pending' as SlidesStatus, docs: [] as SlideDoc[], notifyOn: false, canUpload: true, notLecture: true, eventId: ev.id,
+        staffDocs: docs.map((d): StaffSlideDoc => ({ ...lite(d), id: d.id, isPublic: visible(d) })) }
+    };
+  }
+  const skipped = (await skippedSlideEvents()).includes(ev.id);
   return {
     isLecture: true,
     slides: {

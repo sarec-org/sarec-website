@@ -76,6 +76,12 @@ async function main() {
   assert.equal(st.isLecture, false);
   assert.equal(st.slides, null);
   ok('普通活动：isLecture=false、没有「课件」块');
+  st = await eventSlidesState(plain.slug, ops);
+  assert.equal(st.isLecture, false);
+  assert.equal(st.slides?.canUpload, true);
+  assert.equal((st.slides as { notLecture?: boolean }).notLecture, true);
+  assert.equal((await eventSlidesState(plain.slug, chk)).slides, null);
+  ok('认不出是讲座的活动：运营看到细细一行「上传课件」（notLecture），签到权限的看不到');
   const prepEv = await ev('周五例会（验收174）', 4);
   await pool.query(`INSERT INTO event_prep (event_id, template_key) VALUES ($1, 'lecture')`, [prepEv.id]).catch(() => undefined);
   const { rows: pr } = await pool.query(`SELECT 1 FROM event_prep WHERE event_id = $1`, [prepEv.id]);
