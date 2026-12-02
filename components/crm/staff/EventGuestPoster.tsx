@@ -15,16 +15,16 @@ type State = { ready: boolean; extra: Extra; guests: Guest[] };
 const FIELDS: [keyof Extra, string, string][] = [
   ['title', '海报大标题（空着就用活动名称；只改海报，不改活动名）', '例：高利率、AI 与资产市场'],
   ['series', '系列名（顶上金色小字）', '例：SAREC · 2026 市场判断公开课'],
-  ['titleEn', '英文副标题（选填）', '例：High Rates, AI & the Asset Market'],
-  ['subtitle', '副标题（金线下面一行）', '例：美国房地产下一轮重构与中美房地产商会平台机会'],
+  ['titleEn', '英文副标题（空着不印）', '例：High Rates, AI & the Asset Market'],
+  ['subtitle', '副标题（金线下面一行；空着不印）', '例：美国房地产下一轮重构与中美房地产商会平台机会'],
   ['banner', '红色横幅文字', '火热报名中 · 扫码加入'],
-  ['audience', '对象', '例：地产开发商、投资人、买家、经纪人及专业人士'],
-  ['phone', '联系电话', '例：949-787-8888'],
+  ['audience', '对象（空着不印这一行）', '例：地产开发商、投资人、买家、经纪人及专业人士'],
+  ['phone', '联系电话（空着不印这一行）', '例：949-787-8888'],
   ['slogan', '底部口号', '连接中美资本、项目与专业服务资源']
 ];
 const TAGS = ['嘉宾', '主讲', '主持'];
 
-export function EventGuestPoster({ eventId, title }: { eventId: string; title: string }) {
+export function EventGuestPoster({ eventId, title, when, place, onEditEvent }: { eventId: string; title: string; when?: string; place?: string; onEditEvent?: () => void }) {
   const [st, setSt] = useState<State | null>(null);
   const [extra, setExtra] = useState<Extra | null>(null);
   const [drafts, setDrafts] = useState<Record<string, { name: string; tag: string; topic: string }>>({});
@@ -79,6 +79,9 @@ export function EventGuestPoster({ eventId, title }: { eventId: string; title: s
     await load(true);
   }
 
+  const dirty = !!st && !!extra && (JSON.stringify(extra) !== JSON.stringify({ ...st.extra, banner: st.extra.banner || '火热报名中 · 扫码加入', slogan: st.extra.slogan || '连接中美资本、项目与专业服务资源' })
+    || st.guests.some((g) => { const d = drafts[g.id]; return !!d && (d.name !== g.name || d.tag !== g.tag || d.topic !== g.topic); }));
+  const noPhoto = st ? st.guests.filter((g) => !g.photoUrl).map((g) => g.name) : [];
   if (!st || !extra) return <div className={styles.card} style={{ marginTop: '1rem' }}><p className={styles.cardTitle}>嘉宾海报</p><p className={styles.small}>正在加载…</p></div>;
   const src = `/api/v1/staff/events/${eventId}/guest-poster?inline=1&v=${ver}`;
   return (
@@ -86,9 +89,13 @@ export function EventGuestPoster({ eventId, title }: { eventId: string; title: s
       <p className={styles.cardTitle}>嘉宾海报（周五会那种：嘉宾照片＋题目，照商会自己的公开课海报样式）</p>
       {!st.ready && <p className={styles.notice}>还没开通：等「嘉宾海报上线」的文件跑完就能用。</p>}
       {msg && <p className={msg.ok ? styles.success : styles.error}>{msg.text}</p>}
-      <p className={styles.small}>日期时间、地点用活动本身的（「{title}」）——要改请点页面上方的「改活动」。二维码是这场活动的报名码（微信扫了进报名页），不是加微信。海报上不写金额。</p>
+      <div className={styles.notice} style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+        <span>海报上的日期时间、地点用这场活动的：<b>{when || '—'}</b>　<b>{place || '—'}</b></span>
+        {onEditEvent && <button type="button" className={`${styles.btn} ${styles.btnGhost} ${styles.btnSmall}`} onClick={onEditEvent}>改日期时间 / 地点（在这块上面打开）</button>}
+      </div>
+      <p className={styles.small}>二维码是这场活动的报名码（微信扫了进报名页），不是加微信。海报上不写金额。</p>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12, marginTop: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: 12, marginTop: 12 }}>
         {FIELDS.map(([k, label, ph]) => (
           <label key={k} className={styles.field}>
             <span className={styles.label}>{label}</span>
@@ -155,11 +162,13 @@ export function EventGuestPoster({ eventId, title }: { eventId: string; title: s
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={src} alt="嘉宾海报" width={270} style={{ borderRadius: 8, boxShadow: '0 4px 12px rgba(0,0,0,0.15)', maxWidth: '100%', height: 'auto' }} />
           <div>
-            <button type="button" className={styles.btn} onClick={async () => {
+            <button type="button" className={styles.btn} disabled={dirty || noPhoto.length > 0} onClick={async () => {
               try { setMsg({ ok: true, text: savedText(await saveImage(src, `嘉宾海报-${title}.png`), '嘉宾海报') }); }
               catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : '海报这会儿生成不了，请稍后再试' }); }
             }}>存图 · 嘉宾海报</button>
-            <p className={styles.small}>改了上面的字或嘉宾，点「保存」后这里自动换成新的。</p>
+            {dirty && <p className={styles.error}>有改动还没保存：先点上面「保存全部，出新图」，再存图。</p>}
+            {!dirty && noPhoto.length > 0 && <p className={styles.error}>{noPhoto.join('、')} 还没传照片，传了照片才能存图（这里先用姓名首字顶着看样子）。</p>}
+            <p className={styles.small}>改了上面的字或嘉宾，点「保存全部，出新图」后这里自动换成新的。</p>
           </div>
         </div>
       )}

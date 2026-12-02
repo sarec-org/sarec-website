@@ -161,7 +161,7 @@ export async function renderLecturePoster(info: LectureInfo, qr: Buffer): Promis
       T(x + cw / 2, tagY + Math.round((34 - lhOf(B, 19)) / 2), g.tag || '嘉宾', B, 19, '#FFFFFF', { track: 0.1, align: 'c' });
       // 分享题目：两行内，居中
       // 题目两行：写了「｜」按它断；有「：」就在冒号处分成主题 / 副题两行（像原海报「青年公寓 / AI 时代单身人士的美好家园」）；否则自动断
-      const tl = topicLines(g.topic, R, topicSize, cw - 8);
+      const tl = topicLines(g.topic, R, topicSize, cw - (n === 3 ? 28 : 8));
       tl.forEach((l, j) => T(x + cw / 2, tagY + 34 + 18 + j * topicLH, l, R, topicSize, INK, { track: 0.01, align: 'c' }));
     }
     y += ph + barH + 22 + 34 + 18 + topicLH * 2 + 22;
