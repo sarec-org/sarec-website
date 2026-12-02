@@ -5,12 +5,14 @@
  *      { up, parts, name, isPublic?, audience? } 小程序：分块传完（/api/v1/staff/docs/chunk）后拼起来
  *      { skip: true }                          「这场没有课件」，工作台不再提醒
  *      { docId, isPublic?, audience? }         改一份：公开 / 先不公开、所有人 / 仅会员
+ * GET ?job=<上传编号>                          1.7.4：这次上传做到哪一步 { job: {stage, done, total} | null }
+ * 传完的回复多一个 notified：这次通知了几位（null = 没配通知模板）
  * 只收 PDF；PPT 给提示"先另存为 PDF"（服务器转 PPT 要付费服务，没做）。
  */
 import { CrmError } from '@/lib/crm/events';
 import { body, handler, ok, requireStaff, siteUrl } from '@/lib/crm/http';
 import { BLOB_PREFIX } from '@/lib/crm/photos';
-import { eventSlides, joinChunks, pptHint, skipSlides, updateSlide, uploadSlides } from '@/lib/docs/slides';
+import { clearSlidesJob, eventSlides, getSlidesJob, joinChunks, pptHint, setSlidesJob, skipSlides, updateSlide, uploadSlides, type SlidesStage } from '@/lib/docs/slides';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -18,6 +20,9 @@ const OURS = /^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//i;
 
 export const GET = handler(async (req: Request, { params }: { params: { id: string } }) => {
   await requireStaff(req, 'ops');
+  // 1.7.4：?job=<上传编号> 只看这次上传做到哪一步（小程序分步进度，每 2 秒一次，不取整张列表）
+  const job = new URL(req.url).searchParams.get('job');
+  if (job) return ok({ job: await getSlidesJob(job, params.id) });
   return ok({ ...(await eventSlides(params.id, siteUrl(req))), uploadPrefix: BLOB_PREFIX });
 });
 
@@ -44,6 +49,13 @@ export const POST = handler(async (req: Request, { params }: { params: { id: str
   } else if (b.up) {
     pdf = await joinChunks(String(b.up), Number(b.parts));
   } else throw new CrmError('bad_request', '请先选一个 PDF');
-  const r = await uploadSlides(s, params.id, pdf, url, name, opts);
-  return ok({ doc: { id: r.doc.id, slug: r.doc.slug, title: r.doc.title, pageCount: r.doc.pages.length, isPublic: r.doc.is_public }, message: r.message, ...(await eventSlides(params.id, siteUrl(req))) });
+  // 1.7.4：小程序分块上传时边做边记进度（转手机版 → 加小程序码页 → 逐页整理 → 公开并通知）
+  const up = b.up ? String(b.up) : null;
+  const onStage = up ? (st: SlidesStage) => setSlidesJob(up, params.id, st) : undefined;
+  try {
+    const r = await uploadSlides(s, params.id, pdf, url, name, { ...opts, onStage });
+    return ok({ doc: { id: r.doc.id, slug: r.doc.slug, title: r.doc.title, pageCount: r.doc.pages.length, isPublic: r.doc.is_public, pdfBytes: r.doc.pdf_bytes }, message: r.message, notified: r.notified, ...(await eventSlides(params.id, siteUrl(req))) });
+  } finally {
+    if (up) await clearSlidesJob(up);
+  }
 });

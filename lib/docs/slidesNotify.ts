@@ -2,6 +2,7 @@
  * 1.7.2 指令 105-3「课件上传后通知报名的人」
  * ------------------------------------------------------------------
  * - 小程序报名成功页 / 签到成功页有一项「讲座后把课件发给我」（wx.requestSubscribeMessage，一次性订阅）。
+ *   1.7.4：活动页「课件上传后通知我」、「课件 ›」列表「好了通知我」也走这里，没报名的人也能勾（取消了报名的不发）。
  *   用户允许了 → event_reminder_subs 记一行 kind = 'slides'（0057 加的种类），每人每场一行。
  * - 这场的课件公开（活动页「传课件」传完直接公开，或「先不公开」改回公开）→ 给这场报了名（没取消）/ 签了到、
  *   并订阅了 slides 的人各发一次。发过的行 status = sent，再传第二份课件也不重发。
@@ -168,9 +169,9 @@ export async function notifySlides(eventId: string, onlyContact?: string): Promi
   const { rows: due } = await pool.query<{ id: string; contact_id: string; openid: string; phone_e164: string | null; email: string | null }>(
     `SELECT s.id, s.contact_id, s.openid, c.phone_e164, c.email
        FROM event_reminder_subs s
-       JOIN registrations r ON r.event_id = s.event_id AND r.contact_id = s.contact_id AND r.status <> 'cancelled'
        JOIN contacts c ON c.id = s.contact_id
       WHERE s.event_id = $1 AND s.kind = 'slides' AND s.status IN ('pending','failed') AND ($2::uuid IS NULL OR s.contact_id = $2)
+        AND NOT EXISTS (SELECT 1 FROM registrations r WHERE r.event_id = s.event_id AND r.contact_id = s.contact_id AND r.status = 'cancelled')
       LIMIT 500`,
     [eventId, onlyContact ?? null]
   );
@@ -206,10 +207,11 @@ export async function saveSlidesSubscription(contactId: string, slug: string, ac
   const tm = await slidesTemplate();
   if (!tm || !(accepted.includes('slides') || accepted.includes(tm.id))) return { saved: false, sentNow: false };
   const pool = getPool();
+  // 1.7.4：活动页「课件上传后通知我」、「课件 ›」列表「好了通知我」——没报名的人也能勾（自己要的，只发这一次）
   const { rows } = await pool.query<{ event_id: string; openid: string | null }>(
-    `SELECT e.id AS event_id, c.wechat_openid AS openid FROM events e
-       JOIN registrations r ON r.event_id = e.id AND r.contact_id = $2 AND r.status <> 'cancelled' JOIN contacts c ON c.id = $2
-      WHERE e.slug = $1`,
+    `SELECT e.id AS event_id, c.wechat_openid AS openid FROM events e JOIN contacts c ON c.id = $2
+      WHERE e.slug = $1 AND e.event_status <> 'cancelled'
+        AND NOT EXISTS (SELECT 1 FROM registrations r WHERE r.event_id = e.id AND r.contact_id = $2 AND r.status = 'cancelled')`,
     [slug, contactId]
   );
   if (!rows[0]?.openid) return { saved: false, sentNow: false };
