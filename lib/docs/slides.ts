@@ -394,3 +394,14 @@ export async function clearSlidesJob(up: string) {
     [JOB_PREFIX + up]
   ).catch(() => undefined);
 }
+
+/** 1.7.4：删掉这场里一份已经撤回（没公开）的课件；公开着的先撤回再删，免得手滑删掉大家正在看的 */
+export async function removeHiddenSlide(eventId: string, docId: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(docId)) throw new CrmError('not_found', '找不到这份课件');
+  const { rows } = await getPool().query<{ is_public: boolean }>(`SELECT is_public FROM chamber_docs WHERE id = $1 AND event_id = $2`, [docId, eventId]);
+  if (!rows[0]) throw new CrmError('not_found', '找不到这份课件');
+  if (rows[0].is_public) throw new CrmError('bad_request', '这份还公开着，先点「撤回」再删');
+  await getPool().query(`DELETE FROM chamber_docs WHERE id = $1 AND event_id = $2 AND NOT is_public`, [docId, eventId]);
+  (await import('@/lib/crm/board')).clearBoardCache();
+  return { message: '已删掉这份课件' };
+}

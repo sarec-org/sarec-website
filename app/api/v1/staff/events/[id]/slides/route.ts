@@ -5,6 +5,7 @@
  *      { up, parts, name, isPublic?, audience? } 小程序：分块传完（/api/v1/staff/docs/chunk）后拼起来
  *      { skip: true }                          「这场没有课件」，工作台不再提醒
  *      { docId, isPublic?, audience? }         改一份：公开 / 先不公开、所有人 / 仅会员
+ *      { docId, remove: true }                 1.7.4：删掉撤回了的那份（公开着的不能删，先撤回）
  * GET ?job=<上传编号>                          1.7.4：这次上传做到哪一步 { job: {stage, done, total} | null }
  * 传完的回复多一个 notified：这次通知了几位（null = 没配通知模板）
  * 只收 PDF；PPT 给提示"先另存为 PDF"（服务器转 PPT 要付费服务，没做）。
@@ -12,7 +13,7 @@
 import { CrmError } from '@/lib/crm/events';
 import { body, handler, ok, requireStaff, siteUrl } from '@/lib/crm/http';
 import { BLOB_PREFIX } from '@/lib/crm/photos';
-import { clearSlidesJob, eventSlides, getSlidesJob, joinChunks, pptHint, setSlidesJob, skipSlides, updateSlide, uploadSlides, type SlidesStage } from '@/lib/docs/slides';
+import { clearSlidesJob, eventSlides, removeHiddenSlide, getSlidesJob, joinChunks, pptHint, setSlidesJob, skipSlides, updateSlide, uploadSlides, type SlidesStage } from '@/lib/docs/slides';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -28,9 +29,11 @@ export const GET = handler(async (req: Request, { params }: { params: { id: stri
 
 export const POST = handler(async (req: Request, { params }: { params: { id: string } }) => {
   const s = await requireStaff(req, 'ops');
-  const b = await body<{ url?: string; up?: string; parts?: number; name?: string; isPublic?: boolean; audience?: string; skip?: boolean; docId?: string }>(req);
+  const b = await body<{ url?: string; up?: string; parts?: number; name?: string; isPublic?: boolean; audience?: string; skip?: boolean; docId?: string; remove?: boolean }>(req);
   if (b.skip === true) return ok(await skipSlides(s, params.id));
   const opts = { isPublic: b.isPublic !== false, audience: b.audience === 'members' ? 'members' as const : 'all' as const };
+  // 1.7.4（东哥视角审查）：传错了能删——只删挂在这场、已经撤回（没公开）的那份；运营能删
+  if (b.docId && b.remove === true) return ok({ ...(await removeHiddenSlide(params.id, String(b.docId))), ...(await eventSlides(params.id, siteUrl(req))) });
   if (b.docId) {
     const d = await updateSlide(params.id, b.docId, { isPublic: b.isPublic, audience: b.audience });
     return ok({ message: `已改好：${d.is_public ? '公开' : '先不公开'} · ${d.audience === 'members' ? '仅会员看完整版' : '所有人能看能下'}${d.notice ? `。${d.notice}` : ''}`, ...(await eventSlides(params.id, siteUrl(req))) });

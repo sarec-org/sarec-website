@@ -160,6 +160,14 @@ async function main() {
   assert.equal((await saveSlidesSubscription(me, cancelled.slug, ['slides'])).saved, false);
   ok('取消了的活动：不存');
 
+  // 删撤回了的
+  const { removeHiddenSlide } = await import('@/lib/docs/slides');
+  await assert.rejects(removeHiddenSlide(lec.id, pub.id), /先点「撤回」/);
+  await assert.rejects(removeHiddenSlide(plain.id, hidden.id), /找不到/);
+  await removeHiddenSlide(lec.id, hidden.id);
+  assert.equal((await pool.query(`SELECT 1 FROM chamber_docs WHERE id = $1`, [hidden.id])).rowCount, 0);
+  ok('删课件：只删这场里撤回了的；公开着的不让删；别场的找不到');
+
   // 分步进度
   const up = randomBytes(10).toString('hex');
   await setSlidesJob(up, lec.id, { stage: 'pages', done: 6, total: 29 });
