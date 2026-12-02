@@ -14,6 +14,7 @@ import { useHashScroll } from '@/components/crm/staff/useHashScroll';
 import { EventSlides } from '@/components/crm/staff/EventSlides';
 import { NewEventSent } from '@/components/crm/staff/NewEventNotice';
 import { EventLottery } from '@/components/crm/staff/EventLottery';
+import { EventGuestPoster } from '@/components/crm/staff/EventGuestPoster';
 
 type Ev = Record<string, unknown> & { id: string; slug: string; title: string; checkin_secret: string; registration_open: boolean; is_listed: boolean; event_status: string; fee_cents: number };
 type PrepRow = { event_id: string; total: number; done: number; overdue: number };
@@ -390,6 +391,8 @@ export default function StaffEventDetail({ params }: { params: { id: string } })
                   </div>
                   <p className={styles.small}>没传封面时用这个活动类型的默认图。海报上没有金额，也不写已报人数。</p>
                 </div>
+                {/* 指令 133：周五会嘉宾海报（照东哥 11 号公开课海报的样子，嘉宾照片＋题目，全部程序排版） */}
+                <EventGuestPoster eventId={params.id} title={data.event.title} />
                 {/* 东哥 11/10：AI 海报（只在网站后台生成和下载，不进小程序） */}
                 <AiPoster eventId={params.id} isAdmin={can(s, 'admin')} />
               </>
