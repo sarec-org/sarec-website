@@ -22,6 +22,7 @@ import { workbenchAccess } from '@/lib/crm/workbench';
 import { setMethod } from '@/lib/crm/contactInfo';
 import { submitImage } from '@/lib/crm/imageGate';
 import { checkTemplateForEvent } from './posterTemplates';
+import { moneyHit } from './money';
 import { checkOwnForEvent, getOwnPoster, ownPublicUrl } from './posterOwn';
 import { CHAIN_TEMPLATE, FEE_LABEL, FORM_FIELDS, PROMISE_POINTS, PROMISE_SECTIONS, PROMISE_TITLE, PROMISE_VERSION, TEMPLATES, bannedWord, disclosure } from './texts';
 
@@ -367,6 +368,11 @@ async function cleanInput(b: Input, isNew: boolean, prev?: OrgEvent) {
     posterTitle: 'posterTitle' in b ? str(b.posterTitle, 24) || null : undefined
   };
   if (out.posterTitle && posterUnits(out.posterTitle) > 12) throw new CrmError('bad_request', '海报大字最多 12 个字，请改短一点（不填就用活动名称）');
+  // 1.7.4 回归 R174-1：印在海报上的几栏不许写钱（和接龙同一套 moneyHit：$200、300 元、20块、Zelle、收款码…拦；「第2块场地」「三元地产」放行）
+  for (const [label, v] of [['活动名称', out.title], ['海报大字', out.posterTitle], ['本期主题', out.theme], ['主讲嘉宾', out.guest]] as const) {
+    const hit = v ? moneyHit(v) : null;
+    if (hit) throw new CrmError('bad_request', `${label}里有「${hit}」。小程序和海报上不写费用数字、交费方式和账号，请删掉这几个字（收费的话下面选「收费 · 现场交 / 联系主办方」）`);
+  }
   const bad = bannedWord([out.title, out.description, out.locationName, out.address, out.question, out.theme, out.guest, out.posterTitle].filter(Boolean).join(' '));
   if (bad) throw new CrmError('bad_request', `内容里有不能用的字「${bad}」。小程序里不收钱、不放收款码，也不能出现赌博相关字样，请改一下`);
   return out;
