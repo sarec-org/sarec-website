@@ -18,7 +18,7 @@ async function main() {
     audience: '地产开发商、投资人、买家、经纪人及专业人士',
     date: lectureDate(new Date('2026-08-14T21:00:00Z'), null, 'America/Los_Angeles'),
     place: lecturePlace('', '18605 Gale Ave #220, City of Industry, CA 91748'), phone: '949-787-8888',
-    orgName: '中美房地产商会', orgEn: 'SINO-AMERICAN REAL ESTATE CHAMBER', slogan: '连接中美资本、项目与专业服务资源', qrCaption: '扫码报名 · 加微信'
+    orgName: '中美房地产商会', orgEn: 'SINO-AMERICAN REAL ESTATE CHAMBER', slogan: '连接中美资本、项目与专业服务资源', qrCaption: '扫码报名'
   };
   const g = [
     { name: '李少杰', tag: '嘉宾', topic: '青年公寓：AI 时代单身人士的美好家园', photo: ph[0] ?? null },

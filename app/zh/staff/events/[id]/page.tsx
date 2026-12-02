@@ -365,6 +365,8 @@ export default function StaffEventDetail({ params }: { params: { id: string } })
                     <EventForm initial={data.event} onSaved={() => { setEditing(false); setMsg({ ok: true, text: '已保存' }); load(); }} />
                   </div>
                 )}
+                {/* 指令 133：周五会嘉宾海报（照东哥 11 号公开课海报的样子，嘉宾照片＋题目，全部程序排版） */}
+                <EventGuestPoster eventId={params.id} title={data.event.title} />
                 {/* 补充 3：保存后自动出 3 款海报，一键下载；改了标题 / 时间 / 封面会自动更新 */}
                 <div className={styles.card} style={{ marginTop: '1rem' }}>
                   <p className={styles.cardTitle}>活动海报（自动生成，直接用；设了「官方海报」就用官方海报的图和字）</p>
@@ -391,8 +393,6 @@ export default function StaffEventDetail({ params }: { params: { id: string } })
                   </div>
                   <p className={styles.small}>没传封面时用这个活动类型的默认图。海报上没有金额，也不写已报人数。</p>
                 </div>
-                {/* 指令 133：周五会嘉宾海报（照东哥 11 号公开课海报的样子，嘉宾照片＋题目，全部程序排版） */}
-                <EventGuestPoster eventId={params.id} title={data.event.title} />
                 {/* 东哥 11/10：AI 海报（只在网站后台生成和下载，不进小程序） */}
                 <AiPoster eventId={params.id} isAdmin={can(s, 'admin')} />
               </>

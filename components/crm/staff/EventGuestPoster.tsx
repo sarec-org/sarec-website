@@ -9,10 +9,11 @@ import styles from '@/components/crm/crm.module.css';
 import { api } from '@/components/crm/client';
 import { saveImage, savedText } from '@/components/crm/staff/SaveImage';
 
-type Extra = { series: string; titleEn: string; subtitle: string; audience: string; phone: string; banner: string; slogan: string };
+type Extra = { title: string; series: string; titleEn: string; subtitle: string; audience: string; phone: string; banner: string; slogan: string };
 type Guest = { id: string; sort: number; name: string; tag: string; topic: string; photoUrl: string | null; photoState: string };
 type State = { ready: boolean; extra: Extra; guests: Guest[] };
 const FIELDS: [keyof Extra, string, string][] = [
+  ['title', '海报大标题（空着就用活动名称；只改海报，不改活动名）', '例：高利率、AI 与资产市场'],
   ['series', '系列名（顶上金色小字）', '例：SAREC · 2026 市场判断公开课'],
   ['titleEn', '英文副标题（选填）', '例：High Rates, AI & the Asset Market'],
   ['subtitle', '副标题（金线下面一行）', '例：美国房地产下一轮重构与中美房地产商会平台机会'],
@@ -32,12 +33,14 @@ export function EventGuestPoster({ eventId, title }: { eventId: string; title: s
   const [busy, setBusy] = useState(false);
   const [ver, setVer] = useState(0);
 
-  const load = useCallback(async () => {
+  // keep：保留框里还没保存的字（加 / 删嘉宾、传照片以后刷新，不把刚打的字冲掉）
+  const load = useCallback(async (keep = false) => {
     const r = await api<State>(`/api/v1/staff/events/${eventId}/guests`);
     if (!r.ok) return setMsg({ ok: false, text: r.message });
     setSt(r.data);
-    setExtra(r.data.extra);
-    setDrafts(Object.fromEntries(r.data.guests.map((g) => [g.id, { name: g.name, tag: g.tag, topic: g.topic }])));
+    // 横幅、口号空着时把默认的字填进框里（图上印的就是它），免得看着像没填
+    if (!keep) setExtra({ ...r.data.extra, banner: r.data.extra.banner || '火热报名中 · 扫码加入', slogan: r.data.extra.slogan || '连接中美资本、项目与专业服务资源' });
+    setDrafts((prev) => Object.fromEntries(r.data.guests.map((g) => [g.id, keep && prev[g.id] ? prev[g.id] : { name: g.name, tag: g.tag, topic: g.topic }])));
     setVer((v) => v + 1);
   }, [eventId]);
   useEffect(() => { void load(); }, [load]);
@@ -47,8 +50,22 @@ export function EventGuestPoster({ eventId, title }: { eventId: string; title: s
     const r = await api<{ message: string }>(`/api/v1/staff/events/${eventId}/guests`, { body: b });
     setBusy(false);
     setMsg(r.ok ? { ok: true, text: r.data.message } : { ok: false, text: r.message });
-    if (r.ok) await load();
+    if (r.ok) await load(true);
     return r.ok;
+  }
+  /** 一个按钮保存全部：上面的字＋改过的嘉宾 */
+  async function saveAll() {
+    if (!st || !extra) return;
+    setBusy(true);
+    let r = await api<{ message: string }>(`/api/v1/staff/events/${eventId}/guests`, { body: { action: 'extra', extra } });
+    for (const g of st.guests) {
+      if (!r.ok) break;
+      const d = drafts[g.id];
+      if (d && (d.name !== g.name || d.tag !== g.tag || d.topic !== g.topic)) r = await api<{ message: string }>(`/api/v1/staff/events/${eventId}/guests`, { body: { action: 'update', id: g.id, ...d } });
+    }
+    setBusy(false);
+    setMsg(r.ok ? { ok: true, text: '已保存，下面是新图' } : { ok: false, text: r.message });
+    await load();
   }
   async function upload(guestId: string, file: File) {
     setBusy(true);
@@ -59,7 +76,7 @@ export function EventGuestPoster({ eventId, title }: { eventId: string; title: s
     const j = (await res.json().catch(() => null)) as { ok: boolean; message?: string; error?: { message: string } } | null;
     setBusy(false);
     setMsg(j?.ok ? { ok: true, text: j.message ?? '已换上照片' } : { ok: false, text: j?.error?.message ?? '照片没传上去，请再试一次' });
-    await load();
+    await load(true);
   }
 
   if (!st || !extra) return <div className={styles.card} style={{ marginTop: '1rem' }}><p className={styles.cardTitle}>嘉宾海报</p><p className={styles.small}>正在加载…</p></div>;
@@ -69,7 +86,7 @@ export function EventGuestPoster({ eventId, title }: { eventId: string; title: s
       <p className={styles.cardTitle}>嘉宾海报（周五会那种：嘉宾照片＋题目，照商会自己的公开课海报样式）</p>
       {!st.ready && <p className={styles.notice}>还没开通：等「嘉宾海报上线」的文件跑完就能用。</p>}
       {msg && <p className={msg.ok ? styles.success : styles.error}>{msg.text}</p>}
-      <p className={styles.small}>大标题用活动名称「{title}」，日期时间、地点也用活动本身的——要改请点上面的「改活动」。海报上不写金额。</p>
+      <p className={styles.small}>日期时间、地点用活动本身的（「{title}」）——要改请点页面上方的「改活动」。二维码是这场活动的报名码（微信扫了进报名页），不是加微信。海报上不写金额。</p>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12, marginTop: 12 }}>
         {FIELDS.map(([k, label, ph]) => (
@@ -78,9 +95,6 @@ export function EventGuestPoster({ eventId, title }: { eventId: string; title: s
             <input className={styles.input} value={extra[k]} placeholder={ph} onChange={(e) => setExtra({ ...extra, [k]: e.target.value })} />
           </label>
         ))}
-      </div>
-      <div className={styles.btnRow} style={{ marginTop: 8 }}>
-        <button type="button" className={styles.btn} disabled={busy || !st.ready} onClick={() => post({ action: 'extra', extra })}>保存这些字</button>
       </div>
 
       <p className={styles.label} style={{ marginTop: 18 }}>嘉宾（最多 3 位，按顺序从左到右排）</p>
@@ -109,7 +123,6 @@ export function EventGuestPoster({ eventId, title }: { eventId: string; title: s
               </div>
               <input className={styles.input} value={d.topic} placeholder="这位嘉宾的分享题目（40 字内，海报上两行）" maxLength={40} onChange={(e) => setDrafts({ ...drafts, [g.id]: { ...d, topic: e.target.value } })} />
               <div className={styles.btnRow}>
-                <button type="button" className={`${styles.btn} ${styles.btnSmall}`} disabled={busy} onClick={() => post({ action: 'update', id: g.id, ...d })}>保存</button>
                 <button type="button" className={`${styles.btn} ${styles.btnGhost} ${styles.btnSmall}`} disabled={busy || i === 0} onClick={() => post({ action: 'up', id: g.id })}>往前</button>
                 <button type="button" className={`${styles.btn} ${styles.btnGhost} ${styles.btnSmall}`} disabled={busy || i === st.guests.length - 1} onClick={() => post({ action: 'down', id: g.id })}>往后</button>
                 {g.photoUrl && <button type="button" className={`${styles.btn} ${styles.btnQuiet} ${styles.btnSmall}`} disabled={busy} onClick={() => post({ action: 'clear_photo', id: g.id })}>去掉照片</button>}
@@ -127,10 +140,16 @@ export function EventGuestPoster({ eventId, title }: { eventId: string; title: s
           </select>
           <input className={styles.input} style={{ flex: 1, minWidth: 220 }} value={add.topic} placeholder="分享题目（40 字内）" maxLength={40} onChange={(e) => setAdd({ ...add, topic: e.target.value })} />
           <button type="button" className={styles.btn} disabled={busy} onClick={async () => { if (await post({ action: 'add', ...add })) setAdd({ name: '', tag: '嘉宾', topic: '' }); }}>＋ 加这位嘉宾</button>
-          <p className={styles.small} style={{ width: '100%' }}>加好以后在这一位左边点「传照片」。没传照片的，海报上画姓名的第一个字。</p>
+          <p className={styles.small} style={{ width: '100%' }}>加好以后在这一位左边点「传照片」（发海报前最好每位都传；没传照片的，海报上画姓名的第一个字）。题目想分两行就用「：」或「｜」隔开，例：青年公寓：AI 时代单身人士的美好家园。</p>
         </div>
       )}
 
+      {st.ready && (
+        <div className={styles.btnRow} style={{ marginTop: 12 }}>
+          <button type="button" className={styles.btn} disabled={busy} onClick={saveAll}>保存全部，出新图</button>
+          <span className={styles.small}>上面的字和每位嘉宾改了都点这一个按钮。</span>
+        </div>
+      )}
       {st.ready && (
         <div style={{ marginTop: 16, display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap' }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}

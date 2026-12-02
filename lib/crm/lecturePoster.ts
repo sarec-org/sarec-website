@@ -21,10 +21,10 @@ export const DEFAULT_BANNER = '火热报名中 · 扫码加入';
 export const DEFAULT_SLOGAN = '连接中美资本、项目与专业服务资源';
 const TARGET = (id: string) => `event_guest:${id}`;
 
-export type PosterExtra = { series: string; titleEn: string; subtitle: string; audience: string; phone: string; banner: string; slogan: string };
+export type PosterExtra = { title: string; series: string; titleEn: string; subtitle: string; audience: string; phone: string; banner: string; slogan: string };
 export type GuestRow = { id: string; sort: number; name: string; tag: string; topic: string; photoUrl: string | null; photoState: 'none' | 'pass' | 'pending' | 'risky' | 'rejected' };
 const LIMITS: Record<keyof PosterExtra, [string, number]> = {
-  series: ['系列名', 30], titleEn: ['英文副标题', 60], subtitle: ['副标题', 40], audience: ['对象', 40], phone: ['联系电话', 30], banner: ['横幅文字', 20], slogan: ['口号', 30]
+  title: ['海报大标题', 24], series: ['系列名', 30], titleEn: ['英文副标题', 60], subtitle: ['副标题', 40], audience: ['对象', 40], phone: ['联系电话', 30], banner: ['横幅文字', 20], slogan: ['口号', 30]
 };
 
 let ready: boolean | null = null;
@@ -198,7 +198,7 @@ export async function lecturePosterPng(eventId: string): Promise<{ png: Buffer; 
   const { renderLecturePoster, lectureDate, lecturePlace } = await import('@/lib/org/lecturePoster');
   const x = st.extra;
   const png = await renderLecturePoster({
-    series: x.series, title: e.title, titleEn: x.titleEn, subtitle: x.subtitle, guests,
+    series: x.series, title: x.title || e.title, titleEn: x.titleEn, subtitle: x.subtitle, guests,
     banner: x.banner || DEFAULT_BANNER, audience: x.audience,
     date: lectureDate(e.starts_at, e.ends_at, tz), place: lecturePlace(e.location_name ?? '', e.address ?? ''), phone: x.phone,
     orgName: '中美房地产商会', orgEn: 'SINO-AMERICAN REAL ESTATE CHAMBER', slogan: x.slogan || DEFAULT_SLOGAN, qrCaption: '扫码报名'
