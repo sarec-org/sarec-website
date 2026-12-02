@@ -98,6 +98,8 @@ export type OrgEvent = {
   updated_at: Date; poster_tpl: string | null; poster_own: string | null; // 1.7.0（迁移 0053）：选的海报模板 / 自己传的海报
   /** 0062（指令 115 第 3 步）：可选「本期主题」「嘉宾」，新版式海报上各印一行；迁移前没有这两列 = undefined */
   theme?: string | null; guest?: string | null;
+  /** 0063（1.7.4）：可选「海报大字」，新版式海报的大标题（不填用活动标题，超过 12 字用分类名）；迁移前没有这一列 = undefined */
+  poster_title?: string | null;
 };
 
 /**
@@ -324,6 +326,8 @@ export async function templates(contactId: string) {
 // ── 发活动 / 改活动 ───────────────────────────────────────────────────
 type Input = Record<string, unknown>;
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+/** 海报大字字数：中文（含全角）算 1，英文 / 数字 / 空格算 0.5（和 posterFill.titleUnits 一样，这里不引那个文件，免得把字体带进每个接口） */
+const posterUnits = (s: string) => Array.from(s.replace(/｜/g, '')).reduce((n, ch) => n + (/[\u2e80-\uffff]/.test(ch) ? 1 : 0.5), 0);
 function parseDate(v: unknown): Date | null {
   if (v == null || v === '') return null;
   const d = new Date(String(v));
@@ -358,9 +362,12 @@ async function cleanInput(b: Input, isNew: boolean, prev?: OrgEvent) {
     timezone: str(b.timezone, 40) || 'America/Los_Angeles',
     // 0062：可选「本期主题」「嘉宾」（各 40 字以内；不传 = 老版本小程序，不动）
     theme: 'theme' in b ? str(b.theme, 40) || null : undefined,
-    guest: 'guest' in b ? str(b.guest, 40) || null : undefined
+    guest: 'guest' in b ? str(b.guest, 40) || null : undefined,
+    // 0063（1.7.4）：可选「海报大字」（最多 12 字，英文 / 数字算半个；空串 = 清空；不传 = 老版本小程序，不动）
+    posterTitle: 'posterTitle' in b ? str(b.posterTitle, 24) || null : undefined
   };
-  const bad = bannedWord([out.title, out.description, out.locationName, out.address, out.question, out.theme, out.guest].filter(Boolean).join(' '));
+  if (out.posterTitle && posterUnits(out.posterTitle) > 12) throw new CrmError('bad_request', '海报大字最多 12 个字，请改短一点（不填就用活动名称）');
+  const bad = bannedWord([out.title, out.description, out.locationName, out.address, out.question, out.theme, out.guest, out.posterTitle].filter(Boolean).join(' '));
   if (bad) throw new CrmError('bad_request', `内容里有不能用的字「${bad}」。小程序里不收钱、不放收款码，也不能出现赌博相关字样，请改一下`);
   return out;
 }
@@ -380,7 +387,7 @@ export async function createEvent(contactId: string, b: Input, orgId?: string | 
   const m = await pickOrg(contactId, orgId);
   if (m.status !== 'active') throw new CrmError('forbidden', '主办方已停用，不能发新活动。有疑问请联系商会');
   const x = await cleanInput(b, true);
-  const sec = await secCheck(contactId, [x.title, x.theme, x.guest, x.description, x.locationName, x.address, x.question].filter(Boolean).join('\n'));
+  const sec = await secCheck(contactId, [x.title, x.posterTitle, x.theme, x.guest, x.description, x.locationName, x.address, x.question].filter(Boolean).join('\n'));
   // 需审核模式（老规矩）：新主办方前 N 场（暂定 3）先等工作人员放行；之后机器检测通过就直接公开。
   // 自动模式（指令 81，先发后审）：不再有"前几场人工放行"，机器检测通过就直接公开；没通过的照旧拦（risky 在 secCheck 里已拒），
   // 检测服务没配置（skipped）只在非正式环境算过，正式环境照旧进"等放行"。
@@ -406,6 +413,8 @@ export async function createEvent(contactId: string, b: Input, orgId?: string | 
   if (tplForInsert) await getPool().query(`UPDATE poster_templates SET uses = uses + 1 WHERE id = $1`, [tplForInsert]);
   // 0062：填了主题 / 嘉宾才写这两列（老版本小程序不传，迁移前也照常能发活动）
   if (x.theme || x.guest) await getPool().query(`UPDATE org_events SET theme = $2, guest = $3 WHERE id = $1`, [rows[0].id, x.theme ?? null, x.guest ?? null]);
+  // 0063：填了海报大字才写（老版本小程序不传）
+  if (x.posterTitle) await getPool().query(`UPDATE org_events SET poster_title = $2 WHERE id = $1`, [rows[0].id, x.posterTitle]);
   return {
     id: rows[0].id, code: rows[0].code, status,
     message: status === 'published' ? '已发布。下一步：发到群、存海报'
@@ -432,16 +441,21 @@ export async function updateEvent(contactId: string, eventId: string, b: Input) 
     const theme = x.theme === undefined ? ev.theme ?? null : x.theme;
     const guest = x.guest === undefined ? ev.guest ?? null : x.guest;
     const themeChanged = theme !== (ev.theme ?? null) || guest !== (ev.guest ?? null);
-    const textChanged = [x.title !== ev.title, (x.description ?? null) !== (ev.description ?? null), x.locationName !== ev.location_name, (x.address ?? null) !== (ev.address ?? null), (x.question ?? null) !== (ev.question ?? null), themeChanged].some(Boolean);
+    // 0063：海报大字（undefined = 没传，不动）
+    const posterTitle = x.posterTitle === undefined ? ev.poster_title ?? null : x.posterTitle;
+    const ptChanged = posterTitle !== (ev.poster_title ?? null);
+    const textChanged = [x.title !== ev.title, (x.description ?? null) !== (ev.description ?? null), x.locationName !== ev.location_name, (x.address ?? null) !== (ev.address ?? null), (x.question ?? null) !== (ev.question ?? null), themeChanged, ptChanged].some(Boolean);
     let status = ev.status;
     let sec = ev.sec_status;
     if (textChanged) {
-      sec = await secCheck(contactId, [x.title, theme, guest, x.description, x.locationName, x.address, x.question].filter(Boolean).join('\n'));
+      sec = await secCheck(contactId, [x.title, posterTitle, theme, guest, x.description, x.locationName, x.address, x.question].filter(Boolean).join('\n'));
       if (!machineOk(sec)) status = 'review';
     }
     // 第 8 条：改了时间 / 地点 → 活动页自动用新的；提示主办方旧海报要重新生成
     const infoChanged = new Date(ev.starts_at).getTime() !== x.startsAt.getTime() || (ev.ends_at ? new Date(ev.ends_at).getTime() : null) !== (x.endsAt ? x.endsAt.getTime() : null)
-      || x.locationName !== ev.location_name || (x.address ?? null) !== (ev.address ?? null) || x.title !== ev.title || themeChanged;
+      || x.locationName !== ev.location_name || (x.address ?? null) !== (ev.address ?? null) || x.title !== ev.title || themeChanged || ptChanged
+      // 1.7.4：换了海报模板 / 自己的海报，旧海报也过时了（改活动「已保存」弹窗给「重新出海报」）
+      || tplNext !== (ev.poster_tpl ?? null) || posterOwn !== (ev.poster_own ?? null);
     await db.query(
       `UPDATE org_events SET title=$2, starts_at=$3, ends_at=$4, location_name=$5, address=$6, capacity=$7, deadline_at=$8, description=$9,
               has_fee=$10, fee_way=$11, form_fields=$12, question=$13, list_public=$14, status=$15, sec_status=$16,
@@ -450,13 +464,14 @@ export async function updateEvent(contactId: string, eventId: string, b: Input) 
         x.listPublic, status, sec, infoChanged ? 1 : 0, tplNext, posterOwn]
     );
     if (themeChanged) await db.query(`UPDATE org_events SET theme = $2, guest = $3 WHERE id = $1`, [ev.id, theme, guest]);
+    if (ptChanged) await db.query(`UPDATE org_events SET poster_title = $2 WHERE id = $1`, [ev.id, posterTitle]);
     // 名额改大了：候补的人按顺序补上
     await fillWaitlist(db, ev.id);
     const posterStale = infoChanged && ev.poster_version > 0;
     return {
       ok: true, status, posterStale,
       message: (status === 'review' && ev.status !== 'review' ? '已保存。改过的文字要等商会看一眼再公开。' : '已保存，报名页已经是新的了。')
-        + (posterStale ? '时间或地点改了，旧海报上还是原来的，请重新生成海报再发。' : '')
+        + (posterStale ? '海报上的内容改了（时间、地点、标题或海报），旧海报上还是原来的，请重新出海报再发。' : '')
     };
   });
 }
@@ -480,7 +495,9 @@ export async function eventForEdit(contactId: string, eventId: string, base = ''
       // 1.7.0：选的模板 / 自己传的海报（posterOwnUrl 走本站 /files/，不用登录头就能显示）
       posterTpl: ev.poster_tpl ?? null, posterOwn: own?.id ?? null, posterOwnUrl: own ? ownPublicUrl(base, own.url) : null, posterOwnAi: own ? own.ai_generated : null,
       // 0062：本期主题 / 嘉宾（没填 null）
-      theme: ev.theme ?? null, guest: ev.guest ?? null
+      theme: ev.theme ?? null, guest: ev.guest ?? null,
+      // 0063：海报大字（没填 null）
+      posterTitle: ev.poster_title ?? null
     },
     role: m.role
   };
