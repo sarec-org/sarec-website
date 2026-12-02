@@ -143,7 +143,7 @@ async function putPage(docId: string, n: number, jpg: Buffer): Promise<string> {
 }
 
 /** PDF 逐页转图（2400 宽，手机双指放大看得清小字）+ 读字找红线字样 */
-export async function processPdf(docId: string, pdf: Buffer, pdfUrl: string | null): Promise<DocRow> {
+export async function processPdf(docId: string, pdf: Buffer, pdfUrl: string | null, onPage?: (done: number, total: number) => unknown): Promise<DocRow> {
   if (!blobConfigured()) throw new CrmError('storage_unconfigured', '图片存储还没有配置');
   const mupdf = await import('mupdf');
   let doc: InstanceType<typeof mupdf.Document>;
@@ -164,6 +164,8 @@ export async function processPdf(docId: string, pdf: Buffer, pdfUrl: string | nu
     textChars += text.replace(/\s/g, '').length;
     const w = redWords(text);
     if (w.length) flags.push({ page: i + 1, words: w });
+    // 1.7.4：手机上传的分步进度（逐页整理到第几页）；记进度出错不影响加工
+    if (onPage) await Promise.resolve(onPage(i + 1, n)).catch(() => undefined);
   }
   const { rows } = await getPool().query<DocRow>(
     `UPDATE chamber_docs SET pages = $2, red_flags = $3, text_readable = $4, pdf_url = COALESCE($5, pdf_url), pdf_bytes = COALESCE($6, pdf_bytes), updated_at = now() WHERE id = $1 RETURNING *`,

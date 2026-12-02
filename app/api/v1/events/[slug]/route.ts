@@ -29,6 +29,13 @@ export const GET = handler(async (req: Request, { params }: { params: { slug: st
     // 1.4.0：「导航」用的经纬度（按街道地址查一次存起来；查不到为 null，小程序退回复制地址）
     const d3 = data as { event?: { address?: string | null; geo?: unknown } };
     if (d3.event) d3.event.geo = await geocode(d3.event.address);
+    // 1.7.4 课件重设计：讲座类活动永远有「课件」块（isLecture + 课件状态 + 我勾没勾通知 + 能不能传）
+    const { eventSlidesState } = await import('@/lib/docs/lectures');
+    const st = await eventSlidesState(params.slug, await optionalContact(req)).catch((e) => {
+      console.error('[event] slides state', e instanceof Error ? e.message.slice(0, 80) : 'error');
+      return null;
+    });
+    if (st) Object.assign(d2.event, { isLecture: st.isLecture, slides: st.slides });
   }
   return ok(isMp131(req) ? mp131Safe(data) : data);
 });

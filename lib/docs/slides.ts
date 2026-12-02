@@ -147,11 +147,18 @@ export async function ensureQr(doc: Pick<DocRow, 'id' | 'slug' | 'title'>, actor
 }
 
 // ── 课件 PDF 加工：原稿留着 → 手机版（压图）→ 最后加扫码页 → 逐页转图 ───────────
-export async function processLecture(doc: DocRow, pdf: Buffer, fullUrl: string, actor: string, eventTitle: string) {
+/** 1.7.4 手机上传分步进度：mobile 转手机版 → qr 加小程序码页 → pages 逐页整理（done / total）→ publish 公开并通知 */
+export type SlidesStage = { stage: 'mobile' | 'qr' | 'pages' | 'publish'; done?: number; total?: number };
+type OnStage = (s: SlidesStage) => unknown;
+const report = async (on: OnStage | undefined, s: SlidesStage) => { if (on) await Promise.resolve(on(s)).catch(() => undefined); };
+
+export async function processLecture(doc: DocRow, pdf: Buffer, fullUrl: string, actor: string, eventTitle: string, onStage?: OnStage) {
   const notes: string[] = [];
+  await report(onStage, { stage: 'mobile' });
   const m = await mobilePdf(pdf).catch(() => ({ buf: pdf, compressed: false, images: 0 }));
   let mobile = m.buf;
   if (m.compressed) notes.push(`手机版已压到 ${(mobile.length / 1048576).toFixed(1)} MB（原稿 ${(pdf.length / 1048576).toFixed(1)} MB 留给电脑下载）`);
+  await report(onStage, { stage: 'qr' });
   try {
     const qr = await ensureQr(doc, actor);
     mobile = await appendQrPage(mobile, qr.png, eventTitle);
@@ -161,7 +168,8 @@ export async function processLecture(doc: DocRow, pdf: Buffer, fullUrl: string, 
     notes.push('扫码页没加上（小程序码暂时生成不了），课件本身照常');
   }
   const mobileUrl = (await put(`${BLOB_PREFIX}/docs/${doc.id}/${randomUUID().slice(0, 8)}-mobile.pdf`, mobile, { access: 'public', contentType: 'application/pdf', addRandomSuffix: false })).url;
-  const out = await processPdf(doc.id, mobile, mobileUrl);
+  // 逐页整理：每 3 页记一次进度（最后一页也记），不每页都写库
+  const out = await processPdf(doc.id, mobile, mobileUrl, onStage ? (k, n) => (k === n || k % 3 === 0 ? report(onStage, { stage: 'pages', done: k, total: n }) : undefined) : undefined);
   await setDocFiles(doc.id, { full: fullUrl, fullBytes: pdf.length, mobile: mobileUrl, mobileBytes: mobile.length, at: new Date().toISOString(), compressed: m.compressed }, actor);
   return { doc: out, notes };
 }
@@ -217,7 +225,7 @@ export async function eventSlides(eventId: string, base: string) {
 }
 
 /** 新传一份课件：建资料（挂这场、默认所有人能看能下、直接公开）→ 加工 → 返回 */
-export async function uploadSlides(s: Staff, eventId: string, pdf: Buffer, fullUrl: string | null, name: string, opts: { isPublic?: boolean; audience?: 'all' | 'members' } = {}) {
+export async function uploadSlides(s: Staff, eventId: string, pdf: Buffer, fullUrl: string | null, name: string, opts: { isPublic?: boolean; audience?: 'all' | 'members'; onStage?: OnStage } = {}) {
   const e = await eventById(eventId);
   if (!isPdf(pdf)) throw new CrmError('bad_request', pptHint(name) ?? '只能传 PDF（PPT 请先另存为 PDF）');
   if (pdf.length > 60 * 1024 * 1024) throw new CrmError('bad_request', 'PDF 太大了（最多 60MB）');
@@ -234,13 +242,15 @@ export async function uploadSlides(s: Staff, eventId: string, pdf: Buffer, fullU
   const doc = rows[0];
   try {
     if (!fullUrl) fullUrl = (await put(`${BLOB_PREFIX}/docs/${doc.id}/${randomUUID().slice(0, 8)}-full.pdf`, pdf, { access: 'public', contentType: 'application/pdf', addRandomSuffix: false })).url;
-    const r = await processLecture(doc, pdf, fullUrl, s.name || s.email, e.title);
+    const r = await processLecture(doc, pdf, fullUrl, s.name || s.email, e.title, opts.onStage);
     const pub = opts.isPublic !== false;
+    await report(opts.onStage, { stage: 'publish' });
     const { rows: fin } = await db.query<DocRow>(`UPDATE chamber_docs SET is_public = $2, updated_at = now() WHERE id = $1 RETURNING *`, [doc.id, pub]);
     (await import('@/lib/crm/board')).clearBoardCache();
     const fl = fin[0].red_flags;
     // 105-3：公开了就给订阅了「讲座后把课件发给我」的报名者发（没配模板 = 不发）
-    const nt = pub ? await notifyAfterPublish(eventId) : null;
+    const nd = pub ? await notifyAfterPublishDetail(eventId) : null;
+    const nt = nd?.text ?? null;
     const message = [
       `课件已${pub ? '上传并公开' : '上传（还没公开）'}：${fin[0].pages.length} 页。`,
       r.notes.length ? r.notes.join('；') + '。' : '',
@@ -249,7 +259,8 @@ export async function uploadSlides(s: Staff, eventId: string, pdf: Buffer, fullU
       fl.length ? `注意：这几页有可能影响小程序审核的字样（金额 / 会费 / 收益等）——${fl.map((x) => `第 ${x.page} 页：${x.words.join('、')}`).join('；')}。要撤下就点「先不公开」。` : '',
       fin[0].text_readable === false ? '这份是图片做的 PDF，系统读不到字，请自己翻一遍有没有金额、会费、收款方式、收益承诺。' : ''
     ].filter(Boolean).join('');
-    return { doc: fin[0], message };
+    // 1.7.4 完成页「已上传，已公开，已通知 N 位」：notified = 这次发出去的人数；null = 没配通知模板（小程序不提通知）
+    return { doc: fin[0], message, notified: nd && nd.configured ? nd.sent : null };
   } catch (err) {
     // 加工失败：这份半成品删掉，不留空壳
     await db.query(`DELETE FROM chamber_docs WHERE id = $1`, [doc.id]).catch(() => undefined);
@@ -274,18 +285,23 @@ export async function updateSlide(eventId: string, docId: string, b: { isPublic?
 
 /** 课件公开后发订阅消息；返回给工作人员看的一句话（没人要发 / 没配模板 = null）。出错不影响上传。 */
 export async function notifyAfterPublish(eventId: string): Promise<string | null> {
+  return (await notifyAfterPublishDetail(eventId)).text;
+}
+/** 同上，另外给人数（1.7.4 手机上传完成页用） */
+export async function notifyAfterPublishDetail(eventId: string): Promise<{ text: string | null; configured: boolean; sent: number }> {
   try {
     const { notifySlides } = await import('./slidesNotify');
     const r = await notifySlides(eventId);
-    if (!r.configured || !r.due) return null;
-    return [
-      r.sent ? `已给 ${r.sent} 位订阅了「讲座后把课件发给我」的报名者发了通知。` : '',
+    if (!r.configured || !r.due) return { text: null, configured: r.configured, sent: 0 };
+    const text = [
+      r.sent ? `已给 ${r.sent} 位勾了「课件上传后通知我」的人发了通知。` : '',
       r.failed ? `${r.failed} 条通知没发出去。` : '',
       r.blocked ? `测试站只发测试身份，${r.blocked} 位没发。` : ''
     ].join('') || null;
+    return { text, configured: true, sent: r.sent };
   } catch (e) {
     console.error('[slides] notify', e instanceof Error ? e.message.slice(0, 80) : 'error');
-    return null;
+    return { text: null, configured: false, sent: 0 };
   }
 }
 
@@ -352,4 +368,40 @@ export async function emailDoc(contactId: string, slug: string, base: string) {
   await db.query(`UPDATE chamber_docs SET pdf_count = pdf_count + 1 WHERE id = $1`, [d.id]);
   const masked = me.email.replace(/^(.)[^@]*(@.*)$/, '$1***$2');
   return { to: masked, message: `已发到 ${masked}，几分钟内收到（没看到请看看垃圾邮件）` };
+}
+
+// ── 1.7.4 手机上传分步进度：上传那一个请求边做边记（crm_settings 里一行 slides_job:<上传编号>），小程序另开请求每 2 秒看一次 ─────
+// 做完 / 出错就删；顺手删掉一小时前没删掉的。只记阶段和页数，不记文件内容、不记个人信息。
+const JOB_PREFIX = 'slides_job:';
+export type SlidesJob = SlidesStage & { at: string; eventId: string };
+export async function setSlidesJob(up: string, eventId: string, st: SlidesStage) {
+  if (!UP_RE.test(up)) return;
+  await getPool().query(
+    `INSERT INTO crm_settings (key, value, updated_by, updated_at) VALUES ($1, $2, 'slides-upload', now())
+     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+    [JOB_PREFIX + up, JSON.stringify({ ...st, at: new Date().toISOString(), eventId })]
+  );
+}
+export async function getSlidesJob(up: string, eventId: string): Promise<SlidesJob | null> {
+  if (!UP_RE.test(up)) return null;
+  const { rows } = await getPool().query<{ value: SlidesJob }>(`SELECT value FROM crm_settings WHERE key = $1`, [JOB_PREFIX + up]);
+  const v = rows[0]?.value;
+  return v && v.eventId === eventId ? v : null;
+}
+export async function clearSlidesJob(up: string) {
+  await getPool().query(
+    `DELETE FROM crm_settings WHERE key = $1 OR (key LIKE 'slides\\_job:%' AND updated_at < now() - interval '1 hour')`,
+    [JOB_PREFIX + up]
+  ).catch(() => undefined);
+}
+
+/** 1.7.4：删掉这场里一份已经撤回（没公开）的课件；公开着的先撤回再删，免得手滑删掉大家正在看的 */
+export async function removeHiddenSlide(eventId: string, docId: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(docId)) throw new CrmError('not_found', '找不到这份课件');
+  const { rows } = await getPool().query<{ is_public: boolean }>(`SELECT is_public FROM chamber_docs WHERE id = $1 AND event_id = $2`, [docId, eventId]);
+  if (!rows[0]) throw new CrmError('not_found', '找不到这份课件');
+  if (rows[0].is_public) throw new CrmError('bad_request', '这份还公开着，先点「撤回」再删');
+  await getPool().query(`DELETE FROM chamber_docs WHERE id = $1 AND event_id = $2 AND NOT is_public`, [docId, eventId]);
+  (await import('@/lib/crm/board')).clearBoardCache();
+  return { message: '已删掉这份课件' };
 }
