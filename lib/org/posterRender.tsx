@@ -23,6 +23,7 @@ import { codePng, eventAccess, whenText } from './service';
 import { DEFAULT_BOX, LARGE, fetchTemplateImage, getTemplate, isSlotBox, type SlotBox } from './posterTemplates';
 import { getOwnPoster, ownPosterBlocked } from './posterOwn';
 import { fillInfoOf, isFillLayout, parseFillOpts, renderFillPoster } from './posterFill';
+import { withPosterTitle } from './posterSample';
 
 const W = LARGE.w;
 const H = LARGE.h;
@@ -498,7 +499,8 @@ export async function eventPosterPng(contactId: string, eventId: string, base?: 
     const { rows: cat } = await pool.query<{ name: string }>(`SELECT name FROM poster_categories WHERE key = $1`, [tpl.category_key]);
     return renderFillPoster({
       image, layout: tpl.fill_layout, opts, qr, badge: await aiBadgeConfig(pool), badgePos: tpl.badge_pos,
-      info: fillInfoOf(ev, o[0]?.name ?? '', opts, clean, logo, cat[0]?.name ?? '')
+      // 1.7.4：填了「海报大字」就用它当大标题（withPosterTitle）
+      info: withPosterTitle(fillInfoOf(ev, o[0]?.name ?? '', opts, clean, logo, cat[0]?.name ?? ''), ev)
     });
   }
   return renderPoster({

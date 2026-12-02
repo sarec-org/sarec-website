@@ -82,18 +82,29 @@ export const CAT_COLS = (a = '') => `${a}key, ${a}name, ${a}tier, ${a}sort, ${a}
 
 export const blobPath = (category: string, code: string, size: 't' | 'l', version: number) => `poster-templates/${category}/${code}_${size}_v${version}.jpg`;
 export const imgUrl = (base: string, id: string, version: number, size: 't' | 'l') => `${base.replace(/\/$/, '')}/api/v1/poster-img/${id}/${version}/${size}.jpg`;
+/**
+ * 1.7.4 效果图（新版式模板按示例字出的成品样子，出图和缓存在 posterSample.ts）：
+ * 地址 /api/v1/poster-img/<id>/<版本>-<SAMPLE_REV>/{st,sl}.jpg。示例字 / 画法改了就把 SAMPLE_REV +1，地址跟着换，旧缓存自动作废。
+ */
+export const SAMPLE_REV = 1;
+export type SampleSize = 'st' | 'sl';
+export const sampleVer = (t: { version: number }) => `${t.version}-${SAMPLE_REV}`;
+export const sampleUrl = (base: string, t: { id: string; version: number }, size: SampleSize) =>
+  `${base.replace(/\/$/, '')}/api/v1/poster-img/${t.id}/${sampleVer(t)}/${size}.jpg`;
 
 /** 「传自己的海报」开关（默认关） */
 export const uploadOn = (db: Db = getPool()) => getSetting<boolean>(db, UPLOAD_ON_KEY, false).then((v) => v === true);
 
 // ── 小程序清单（不要求登录） ─────────────────────────────────────────
-type Item = { id: string; name: string; thumb: string; large: string; layout?: number; slots?: true; fill?: string };
+type Item = { id: string; name: string; thumb: string; large: string; layout?: number; slots?: true; fill?: string; fxThumb?: string; fxLarge?: string };
 const itemOf = (base: string, t: Pick<PosterTemplate, 'id' | 'name' | 'version' | 'layout'> & { box?: PosterTemplate['box']; fill_layout?: string | null }, withLayout = true): Item => ({
   id: t.id, name: t.name, thumb: imgUrl(base, t.id, t.version, 't'), large: imgUrl(base, t.id, t.version, 'l'), ...(withLayout ? { layout: t.layout } : {}),
   // 三处空条模板（标题画在图上，出图不印活动名）：多给 slots: true；老包只读认识的字段，不受影响
   ...(isSlotBox(t.box) ? { slots: true } : {}),
   // 0062 新版式（填字区程序排，会印「本期主题 / 嘉宾」）：多给 fill（a_leftcode / b_bigdate / c_card）；老包不认，不受影响
-  ...(t.fill_layout && t.fill_layout !== 'legacy' ? { fill: t.fill_layout } : {})
+  ...(t.fill_layout && t.fill_layout !== 'legacy' ? { fill: t.fill_layout } : {}),
+  // 1.7.4：新版式模板多给效果图（按示例字出的成品样子）fxThumb / fxLarge；thumb / large 不变（老包照旧显示底图）
+  ...(t.fill_layout && t.fill_layout !== 'legacy' ? { fxThumb: sampleUrl(base, t, 'st'), fxLarge: sampleUrl(base, t, 'sl') } : {})
 });
 
 const FEST_TIER1 = 4;
