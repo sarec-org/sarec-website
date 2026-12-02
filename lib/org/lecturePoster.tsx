@@ -133,38 +133,48 @@ export async function renderLecturePoster(info: LectureInfo, qr: Buffer): Promis
   y = bandBottom + 62;
   const n = info.guests.length;
   if (n) {
-    const cw = n === 1 ? 460 : n === 2 ? 420 : 292;
-    const gap = n === 1 ? 0 : n === 2 ? 80 : 30;
-    const x0 = Math.round((W - (cw * n + gap * (n - 1))) / 2);
+    // 指令 135：最多 6 位。1–3 人一排（和以前一模一样）；4 人 2×2；5 人上 3 下 2（下排居中）；6 人 3×2。
+    // 4–6 人的卡片和 3 人时同一个尺寸（照片边长 = 3 人时的 100%），海报按行数自动加长。
+    const m = Math.min(n, 3); // 卡片尺寸按「一排几个」的 3 人规格
+    const rowsSpec = n <= 3 ? [n] : n === 4 ? [2, 2] : n === 5 ? [3, 2] : [3, 3];
+    const cw = m === 1 ? 460 : m === 2 ? 420 : 292;
     const ph = Math.round(cw * 0.87);
-    const barH = n === 3 ? 56 : 62;
-    const nameSize = n === 3 ? 30 : 34;
-    const topicSize = n === 3 ? 21 : 23;
+    const barH = m === 3 ? 56 : 62;
+    const nameSize = m === 3 ? 30 : 34;
+    const topicSize = m === 3 ? 21 : 23;
     const topicLH = Math.round(topicSize * 1.5);
-    for (let i = 0; i < n; i++) {
-      const g = info.guests[i];
-      const x = x0 + i * (cw + gap);
-      const img = g.photo ? await cropPhoto(g.photo, cw - 8, ph - 4).catch(() => null) : null;
-      // 照片框：深蓝细框、方形圆角；照片在上，姓名条在下
-      box({ left: x, top: y, width: cw, height: ph + barH, borderRadius: 14, background: NAVY, boxShadow: '0 10px 26px rgba(18,51,107,0.18)', flexDirection: 'column', overflow: 'hidden', padding: 4 },
-        img
-          ? <img src={img} width={cw - 8} height={ph - 4} style={{ borderRadius: 10 }} />
-          : <div style={{ width: cw - 8, height: ph - 4, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundImage: 'linear-gradient(160deg, #24508F, #12336B)' }}>
-              <div style={{ display: 'flex', fontFamily: 'NotoSerifSC, NotoSansSC', fontWeight: 900, fontSize: Math.round(cw * 0.36), color: GOLD }}>{Array.from(g.name || '嘉')[0]}</div>
-            </div>);
-      const nm = fitOne(g.name, B, nameSize, 22, cw - 24, 0.04);
-      T(x + cw / 2, y + ph + Math.round((barH + 4 - lhOf(B, nm.size)) / 2), nm.text, B, nm.size, '#FFFFFF', { track: 0.04, align: 'c' });
-      // 小标签（金色胶囊）
-      const tagW = 92;
-      const tagY = y + ph + barH + 22;
-      box({ left: x + cw / 2 - tagW / 2, top: tagY, width: tagW, height: 34, borderRadius: 17, background: GOLD_LINE });
-      T(x + cw / 2, tagY + Math.round((34 - lhOf(B, 19)) / 2), g.tag || '嘉宾', B, 19, '#FFFFFF', { track: 0.1, align: 'c' });
-      // 分享题目：两行内，居中
-      // 题目两行：写了「｜」按它断；有「：」就在冒号处分成主题 / 副题两行（像原海报「青年公寓 / AI 时代单身人士的美好家园」）；否则自动断
-      const tl = topicLines(g.topic, R, topicSize, cw - (n === 3 ? 28 : 8));
-      tl.forEach((l, j) => T(x + cw / 2, tagY + 34 + 18 + j * topicLH, l, R, topicSize, INK, { track: 0.01, align: 'c' }));
+    let gi = 0;
+    for (let ri = 0; ri < rowsSpec.length; ri++) {
+      const rn = rowsSpec[ri];
+      const gap = n <= 3 ? (n === 1 ? 0 : n === 2 ? 80 : 30) : rn === 2 ? 80 : 30;
+      const x0 = Math.round((W - (cw * rn + gap * (rn - 1))) / 2);
+      for (let i = 0; i < rn; i++) {
+        const g = info.guests[gi++];
+        const x = x0 + i * (cw + gap);
+        const img = g.photo ? await cropPhoto(g.photo, cw - 8, ph - 4).catch(() => null) : null;
+        // 照片框：深蓝细框、方形圆角；照片在上，姓名条在下
+        box({ left: x, top: y, width: cw, height: ph + barH, borderRadius: 14, background: NAVY, boxShadow: '0 10px 26px rgba(18,51,107,0.18)', flexDirection: 'column', overflow: 'hidden', padding: 4 },
+          img
+            ? <img src={img} width={cw - 8} height={ph - 4} style={{ borderRadius: 10 }} />
+            : <div style={{ width: cw - 8, height: ph - 4, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundImage: 'linear-gradient(160deg, #24508F, #12336B)' }}>
+                <div style={{ display: 'flex', fontFamily: 'NotoSerifSC, NotoSansSC', fontWeight: 900, fontSize: Math.round(cw * 0.36), color: GOLD }}>{Array.from(g.name || '嘉')[0]}</div>
+              </div>);
+        const nm = fitOne(g.name, B, nameSize, 22, cw - 24, 0.04);
+        T(x + cw / 2, y + ph + Math.round((barH + 4 - lhOf(B, nm.size)) / 2), nm.text, B, nm.size, '#FFFFFF', { track: 0.04, align: 'c' });
+        // 小标签（金色胶囊）
+        const tagW = 92;
+        const tagY = y + ph + barH + 22;
+        box({ left: x + cw / 2 - tagW / 2, top: tagY, width: tagW, height: 34, borderRadius: 17, background: GOLD_LINE });
+        T(x + cw / 2, tagY + Math.round((34 - lhOf(B, 19)) / 2), g.tag || '嘉宾', B, 19, '#FFFFFF', { track: 0.1, align: 'c' });
+        // 分享题目：两行内（超出省略），居中
+        // 题目两行：写了「｜」按它断；有「：」就在冒号处分成主题 / 副题两行（像原海报「青年公寓 / AI 时代单身人士的美好家园」）；否则自动断
+        const tl = topicLines(g.topic, R, topicSize, cw - (m === 3 ? 28 : 8));
+        tl.forEach((l, j) => T(x + cw / 2, tagY + 34 + 18 + j * topicLH, l, R, topicSize, INK, { track: 0.01, align: 'c' }));
+      }
+      y += ph + barH + 22 + 34 + 18 + topicLH * 2 + 22;
+      if (ri < rowsSpec.length - 1) y += 26; // 两排之间多留一点
     }
-    y += ph + barH + 22 + 34 + 18 + topicLH * 2 + 22;
+    if (n > 3) y += 14; // 两排时和下面红色横幅多隔一点
   }
 
   // ── 红色横幅 ──
