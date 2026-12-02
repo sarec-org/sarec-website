@@ -14,6 +14,7 @@ import { useHashScroll } from '@/components/crm/staff/useHashScroll';
 import { EventSlides } from '@/components/crm/staff/EventSlides';
 import { NewEventSent } from '@/components/crm/staff/NewEventNotice';
 import { EventLottery } from '@/components/crm/staff/EventLottery';
+import { EventGuestPoster } from '@/components/crm/staff/EventGuestPoster';
 
 type Ev = Record<string, unknown> & { id: string; slug: string; title: string; checkin_secret: string; registration_open: boolean; is_listed: boolean; event_status: string; fee_cents: number };
 type PrepRow = { event_id: string; total: number; done: number; overdue: number };
@@ -175,6 +176,12 @@ export default function StaffEventDetail({ params }: { params: { id: string } })
           <>
             <Msg m={msg} />
             <EventHub eventId={params.id} current={tabData ? 'data' : 'regs'} />
+            {/* 指令 133：周五会嘉宾海报入口放第一屏 */}
+            {can(s, 'ops') && (
+              <div className={styles.btnRow} style={{ margin: '0.6rem 0' }}>
+                <a className={styles.btn} style={{ flex: '0 1 auto' }} href="#guest-poster">周五会嘉宾海报（填嘉宾照片＋题目，出图）›</a>
+              </div>
+            )}
             {tabData && <EventData eventId={params.id} />}
             {/* 指令 89-B 验收 P2-1：报名名单挪到第一屏（原来压在 AI 海报下面、页面最底）；顶上「报名与签到」点了跳到这里 */}
             {(() => {
@@ -364,6 +371,8 @@ export default function StaffEventDetail({ params }: { params: { id: string } })
                     <EventForm initial={data.event} onSaved={() => { setEditing(false); setMsg({ ok: true, text: '已保存' }); load(); }} />
                   </div>
                 )}
+                {/* 指令 133：周五会嘉宾海报（照东哥 11 号公开课海报的样子，嘉宾照片＋题目，全部程序排版） */}
+                <EventGuestPoster eventId={params.id} title={data.event.title} when={fmtDateTime(String(data.event.starts_at))} place={[data.event.location_name, data.event.address].filter(Boolean).join(' · ')} onEditEvent={() => { setEditing(true); setTimeout(() => window.scrollBy({ top: -480, behavior: 'smooth' }), 50); }} />
                 {/* 补充 3：保存后自动出 3 款海报，一键下载；改了标题 / 时间 / 封面会自动更新 */}
                 <div className={styles.card} style={{ marginTop: '1rem' }}>
                   <p className={styles.cardTitle}>活动海报（自动生成，直接用；设了「官方海报」就用官方海报的图和字）</p>

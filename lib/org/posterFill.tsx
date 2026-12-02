@@ -75,9 +75,9 @@ const STYLE: Record<Palette, Style> = {
 const DEFAULT_PALETTE: Record<FillLayout, Palette> = { a_leftcode: 'A', b_bigdate: 'B', c_card: 'C' };
 
 // ── 字体 ─────────────────────────────────────────────────────────────
-type Fonts = { r: Buffer; b: Buffer; mr: Metrics; mb: Metrics };
+export type Fonts = { r: Buffer; b: Buffer; mr: Metrics; mb: Metrics };
 let fontsCache: Promise<Fonts> | null = null;
-function fonts(): Promise<Fonts> {
+export function fonts(): Promise<Fonts> {
   if (!fontsCache) {
     const dir = path.join(process.cwd(), 'lib/org/fonts');
     fontsCache = Promise.all([readFile(path.join(dir, 'NotoSansSC-Regular.otf')), readFile(path.join(dir, 'NotoSansSC-Bold.otf'))])
@@ -95,9 +95,9 @@ function fonts(): Promise<Fonts> {
  * 每个约 2.1 MB。原字体没有声明保留字体名（Reserved Font Name），子集保留原名。子集里没有的字（生僻字）回退思源黑体 Bold，不会出方框。
  * 只有要画宋体标题时才读。
  */
-type Serif = { black: Buffer; bold: Buffer; mBlack: Metrics; mBold: Metrics };
+export type Serif = { black: Buffer; bold: Buffer; mBlack: Metrics; mBold: Metrics };
 let serifCache: Promise<Serif> | null = null;
-function serifFonts(): Promise<Serif> {
+export function serifFonts(): Promise<Serif> {
   if (!serifCache) {
     const dir = path.join(process.cwd(), 'lib/org/fonts');
     serifCache = Promise.all([readFile(path.join(dir, 'NotoSerifSC-Black-GB2312.otf')), readFile(path.join(dir, 'NotoSerifSC-Bold-GB2312.otf'))])
@@ -118,7 +118,7 @@ function sarecBadge(): Promise<Buffer> {
 
 // ── 断行（照 填字.py 的 wrap / fit_one / address_lines）────────────────
 /** fb：这个字体里没有的字，按哪个字体量宽（宋体子集 → 黑体 Bold） */
-type Face = { m: Metrics; bold: boolean; fb?: Metrics };
+export type Face = { m: Metrics; bold: boolean; fb?: Metrics };
 const tw = (f: Face, text: string, size: number, track = 0) => measure(f.m, text, size, track, f.fb);
 const NO_HEAD = new Set(Array.from('，。、；：！？）」』》〉】,.;:!?)%'));
 const NO_TAIL = new Set(Array.from('（「『《〈【('));
