@@ -25,7 +25,9 @@ export type FillLayout = (typeof FILL_LAYOUTS)[number];
 export const isFillLayout = (v: unknown): v is FillLayout => typeof v === 'string' && (FILL_LAYOUTS as readonly string[]).includes(v);
 export type Palette = 'A' | 'B' | 'C' | 'D';
 /** painted：AI 画死在底图上的标题字（B / D 方向），活动名和它一样就不再当主题印一遍 */
-export type FillOpts = { palette?: Palette; title?: { text: string; en?: string; font?: 'serif' | 'sans' } | null; painted?: string; lang?: 'zh' | 'en' };
+/** 大标题字体（指令 130）：serif 思源宋体 Black（默认给 A 方向）/ serif-bold 思源宋体 Bold / sans 思源黑体 Bold（其他方向默认） */
+export type TitleFont = 'serif' | 'serif-bold' | 'sans';
+export type FillOpts = { palette?: Palette; title?: { text: string; en?: string; font?: 'serif' | 'sans' } | null; painted?: string; lang?: 'zh' | 'en'; titleFont?: TitleFont };
 
 /** fill_opts 校验：只留认识的字段 */
 export function parseFillOpts(v: unknown): FillOpts | null {
@@ -37,6 +39,7 @@ export function parseFillOpts(v: unknown): FillOpts | null {
   if (x.palette === 'A' || x.palette === 'B' || x.palette === 'C' || x.palette === 'D') out.palette = x.palette;
   if (x.lang === 'zh' || x.lang === 'en') out.lang = x.lang;
   if (typeof x.painted === 'string' && x.painted.trim()) out.painted = x.painted.trim().slice(0, 12);
+  if (x.titleFont === 'serif' || x.titleFont === 'serif-bold' || x.titleFont === 'sans') out.titleFont = x.titleFont;
   const t = x.title as Record<string, unknown> | null | undefined;
   if (t && typeof t === 'object' && typeof t.text === 'string' && t.text.trim()) {
     out.title = { text: t.text.trim().slice(0, 8), ...(typeof t.en === 'string' ? { en: t.en.trim().slice(0, 40) } : {}), font: t.font === 'serif' ? 'serif' : 'sans' };
@@ -86,6 +89,26 @@ function fonts(): Promise<Fonts> {
   }
   return fontsCache;
 }
+/**
+ * 思源宋体（Noto Serif SC，SIL OFL 1.1，授权 lib/org/fonts/NotoSerifSC_OFL.txt；指令 130 东哥同意）：
+ * 官方 Serif2.003 的 Black / Bold 两个字重，做了子集（GB2312 一二级＋常用标点＋ASCII＋全角字符，字表 NotoSerifSC_subset_chars.txt），
+ * 每个约 2.1 MB。原字体没有声明保留字体名（Reserved Font Name），子集保留原名。子集里没有的字（生僻字）回退思源黑体 Bold，不会出方框。
+ * 只有要画宋体标题时才读。
+ */
+type Serif = { black: Buffer; bold: Buffer; mBlack: Metrics; mBold: Metrics };
+let serifCache: Promise<Serif> | null = null;
+function serifFonts(): Promise<Serif> {
+  if (!serifCache) {
+    const dir = path.join(process.cwd(), 'lib/org/fonts');
+    serifCache = Promise.all([readFile(path.join(dir, 'NotoSerifSC-Black-GB2312.otf')), readFile(path.join(dir, 'NotoSerifSC-Bold-GB2312.otf'))])
+      .then(([black, bold]) => ({ black, bold, mBlack: parseMetrics(black), mBold: parseMetrics(bold) }))
+      .catch((e) => {
+        serifCache = null;
+        throw e;
+      });
+  }
+  return serifCache;
+}
 let badgeCache: Promise<Buffer> | null = null;
 /** 商会徽章（白圆底，整枚完整；144 px）。主办方没传标志、又是商会自己办的活动时用 */
 function sarecBadge(): Promise<Buffer> {
@@ -94,8 +117,9 @@ function sarecBadge(): Promise<Buffer> {
 }
 
 // ── 断行（照 填字.py 的 wrap / fit_one / address_lines）────────────────
-type Face = { m: Metrics; bold: boolean };
-const tw = (f: Face, text: string, size: number, track = 0) => measure(f.m, text, size, track);
+/** fb：这个字体里没有的字，按哪个字体量宽（宋体子集 → 黑体 Bold） */
+type Face = { m: Metrics; bold: boolean; fb?: Metrics };
+const tw = (f: Face, text: string, size: number, track = 0) => measure(f.m, text, size, track, f.fb);
 const NO_HEAD = new Set(Array.from('，。、；：！？）」』》〉】,.;:!?)%'));
 const NO_TAIL = new Set(Array.from('（「『《〈【('));
 const rstrip = (s: string) => s.replace(/\s+$/, '');
@@ -285,7 +309,7 @@ const TMAXW = 952;
 const TTRACK = 0.03;
 const TGAP = 0.18;
 const NEXT_WORDS = ['论坛', '讲座', '峰会', '沙龙', '大会', '年会', '分享', '交流', '投资', '商业', '年度'];
-function splitTwo(text: string, f: Face, sz: number): string[] | null {
+function splitTwo(text: string, f: Face, sz: number, track = TTRACK): string[] | null {
   const c = Array.from(text);
   const half = Math.floor(c.length / 2);
   let best: { sc: number; l: string[] } | null = null;
@@ -294,8 +318,8 @@ function splitTwo(text: string, f: Face, sz: number): string[] | null {
     const b = lstrip(c.slice(i).join(''));
     if (!a || !b || NO_HEAD.has(b[0]) || NO_TAIL.has(a[a.length - 1])) continue;
     if (/[A-Za-z0-9]/.test(c[i - 1]) && /[A-Za-z0-9]/.test(c[i])) continue;
-    const wa = tw(f, a, sz, TTRACK);
-    const wb = tw(f, b, sz, TTRACK);
+    const wa = tw(f, a, sz, track);
+    const wb = tw(f, b, sz, track);
     if (wa > TMAXW || wb > TMAXW) continue;
     let sc = Math.abs(wa - wb);
     if (/[\s：，、；:,;]/.test(c[i - 1])) sc -= sz * 8;
@@ -304,21 +328,21 @@ function splitTwo(text: string, f: Face, sz: number): string[] | null {
   }
   return best ? best.l : null;
 }
-export function titleLines(text: string, f: Face): { lines: string[]; size: number } {
+export function titleLines(text: string, f: Face, track = TTRACK): { lines: string[]; size: number } {
   const zh = TZONE[1] - TZONE[0];
   if (text.includes('｜')) {
     const ls = text.split('｜').map((x) => x.trim()).filter(Boolean).slice(0, 2);
-    const w1 = Math.max(...ls.map((x) => tw(f, x, 1, TTRACK)));
+    const w1 = Math.max(...ls.map((x) => tw(f, x, 1, track)));
     return { lines: ls, size: Math.max(60, Math.min(140, Math.floor(TMAXW / w1), Math.floor(zh / (ls.length * (1 + TGAP))))) };
   }
   const n = Array.from(text.replace(/\s/g, '')).length;
-  const size = Math.min(140, Math.floor(TMAXW / Math.max(1e-6, tw(f, text, 1, TTRACK))));
+  const size = Math.min(140, Math.floor(TMAXW / Math.max(1e-6, tw(f, text, 1, track))));
   if (size >= 96 || n <= 6) return { lines: [text], size: Math.max(60, size) };
   for (let sz = 140; sz >= 60; sz -= 2) {
-    const ls = splitTwo(text, f, sz);
+    const ls = splitTwo(text, f, sz, track);
     if (ls && 2 * sz * (1 + TGAP) <= zh) return { lines: ls, size: sz };
   }
-  return { lines: wrapLines(text, f, 60, TMAXW, TTRACK, 2), size: 60 };
+  return { lines: wrapLines(text, f, 60, TMAXW, track, 2), size: 60 };
 }
 
 /** 标题字数：中文（含全角）算 1，其他（英文、数字、空格、半角标点）算 0.5 */
@@ -347,6 +371,7 @@ export async function renderFillPoster(o: {
   image: Buffer; layout: FillLayout; opts: FillOpts | null; info: FillInfo; qr: Buffer; badge?: AiBadgeCfg; badgePos?: string | null;
 }): Promise<Buffer> {
   const F = await fonts();
+  let serifUsed: { data: Buffer; weight: 700 | 900 } | null = null;
   const R: Face = { m: F.mr, bold: false };
   const B: Face = { m: F.mb, bold: true };
   const lay = o.layout;
@@ -409,20 +434,32 @@ export async function renderFillPoster(o: {
   // 大标题（指令 128；标题参数.md v2）：程序画，不画死在底图里。文字 = info.bigTitle（活动标题；超过 12 字用分类名；「｜」手动断行）。
   // 底图上已经画了标题字的老素材（fill_opts.painted）不再叠一层。
   const bt = o.opts?.painted ? '' : t.bigTitle;
+  // 标题字体（指令 130）：模板 fill_opts.titleFont 指定；没指定时 A 方向用思源宋体 Black，其他用思源黑体 Bold
+  const tf: TitleFont = o.opts?.titleFont ?? (pal === 'A' ? 'serif' : 'sans');
+  const sf0 = bt && tf !== 'sans' ? await serifFonts() : null;
+  // 标题里有宋体子集没有的字（生僻字，如「喆」「犇」）：整行改用黑体，不混排两套字（东哥视角替代审查：混排像打错字贴上去的）
+  const sf = sf0 && Array.from(bt).every((ch) => /\s/.test(ch) || (tf === 'serif' ? sf0.mBlack : sf0.mBold).has(ch.codePointAt(0)!)) ? sf0 : null;
+  const TF: Face = sf ? { m: tf === 'serif' ? sf.mBlack : sf.mBold, bold: true, fb: F.mb } : B;
+  const serif = !!sf;
+  if (sf) serifUsed = { data: tf === 'serif' ? sf.black : sf.bold, weight: tf === 'serif' ? 900 : 700 };
   if (bt) {
-    const { lines, size: sz } = titleLines(bt, B);
+    const { lines, size: sz } = titleLines(bt, TF, serif ? 0.06 : TTRACK);
+    const track = serif ? 0.06 : TTRACK;
     const lh = Math.round(sz * (1 + TGAP));
-    const g1 = 0.35 * sz; // 「国」字形上沿（距字的 la 顶）
-    const g3 = 1.26 * sz; // 「国」字形下沿
+    // 「国」字形上下沿（距字的 la 顶）：黑体 0.35 / 1.26 em，宋体 0.30 / 1.26 em（按字形实测）
+    const g1 = (serif ? 0.3 : 0.35) * sz;
+    const g3 = 1.26 * sz;
     const blockH = (lines.length - 1) * lh + (g3 - g1);
     const top = TZONE[0] + Math.round((TZONE[1] - TZONE[0] - blockH) / 2 - g1);
-    const lhPx = (B.m.ascent + B.m.descent) * sz;
+    const lhPx = (TF.m.ascent + TF.m.descent) * sz;
     const PAD = 64; // 暖光、投影的模糊不被裁成方框：四周留白
+    // 宋体：子集里没有的字由 NotoSansSC 顶上（字体列表里排第二）
+    const fam = serif ? { fontFamily: 'NotoSerifSC, NotoSansSC', fontWeight: tf === 'serif' ? 900 : 700 } : { fontFamily: 'NotoSansSC', fontWeight: 700 };
     const lineBox = (line: string, y: number, extra: Record<string, unknown>) => {
-      const w = tw(B, line, sz, TTRACK);
+      const w = tw(TF, line, sz, track);
       return (
         <div key={k++} style={{ position: 'absolute', left: Math.round(W / 2 - w / 2) - PAD, top: y - PAD, padding: PAD, display: 'flex' }}>
-          <div style={{ display: 'flex', height: Math.round(lhPx), lineHeight: `${lhPx}px`, whiteSpace: 'pre', fontFamily: 'NotoSansSC', fontWeight: 700, fontSize: sz, letterSpacing: TTRACK * sz, ...extra }}>{line}</div>
+          <div style={{ display: 'flex', height: Math.round(lhPx), lineHeight: `${lhPx}px`, whiteSpace: 'pre', ...fam, fontSize: sz, letterSpacing: track * sz, ...extra }}>{line}</div>
         </div>
       );
     };
@@ -436,7 +473,8 @@ export async function renderFillPoster(o: {
       // A / D 深蓝托底、B 深红托底：y 0 处 42%，到 y 430 渐隐到 0
       const scrim = pal === 'B' ? '#460C0C' : '#0A1424';
       under.push(<div key="tplate" style={{ display: 'flex', position: 'absolute', left: 0, top: 0, width: W, height: 430 }}>{vGradient(0, 430, scrim, (y) => 0.42 * smooth(1 - y / 430), 16)}</div>);
-      const st2 = Math.max(1, Math.round((2 * sz) / 140));
+      // 宋体横细竖粗，描边、外圈、投影都收一点，细笔画不糊
+      const st2 = serif ? Math.max(1, Math.round((1.4 * sz) / 140)) : Math.max(1, Math.round((2 * sz) / 140));
       const ring = (r: number, c: string) => [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]].map(([dx, dy]) => `${dx * r}px ${dy * r}px 0 ${c}`);
       // 金字形上下沿在行框里的位置（渐变按「国」字上下沿 0–1）
       const at = (r: number) => `${(((g1 + (g3 - g1) * r) / lhPx) * 100).toFixed(1)}%`;
@@ -445,7 +483,9 @@ export async function renderFillPoster(o: {
         // 底层：细描边（深金棕）→ 亮金外圈 → 投影 → 身后暖光（text-shadow 列表里越靠前越在上）
         els.push(lineBox(line, y, {
           color: 'rgb(92,60,20)',
-          textShadow: [...ring(st2, 'rgb(92,60,20)'), ...ring(st2 + 1, 'rgb(255,236,190)'), '0 6px 9px rgba(5,10,20,0.55)', '0 0 18px rgba(201,165,103,0.18)'].join(', ')
+          textShadow: (serif
+            ? [...ring(st2, 'rgb(92,60,20)'), ...ring(st2 + 1, 'rgba(255,236,190,0.85)'), '0 4px 6px rgba(5,10,20,0.6)', '0 0 14px rgba(201,165,103,0.16)']
+            : [...ring(st2, 'rgb(92,60,20)'), ...ring(st2 + 1, 'rgb(255,236,190)'), '0 6px 9px rgba(5,10,20,0.55)', '0 0 18px rgba(201,165,103,0.18)']).join(', ')
         }));
         // 字面：竖向五段金渐变
         els.push(lineBox(line, y, {
@@ -569,6 +609,7 @@ export async function renderFillPoster(o: {
     {
       width: W, height: H,
       fonts: [
+        ...(serifUsed ? [{ name: 'NotoSerifSC', data: serifUsed.data, weight: serifUsed.weight, style: 'normal' as const }] : []),
         { name: 'NotoSansSC', data: F.r, weight: 400, style: 'normal' },
         { name: 'NotoSansSC', data: F.b, weight: 700, style: 'normal' }
       ]
