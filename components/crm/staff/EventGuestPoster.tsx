@@ -1,7 +1,7 @@
 'use client';
 /**
  * 周五会「嘉宾海报」（指令 133）——网站后台活动页里的一块。照东哥自己的周五海报（11 号公开课）的样子，全部程序排版：
- * 填系列名、英文副标题、副标题、对象、联系电话、横幅文字；嘉宾最多 3 位（照片、姓名、嘉宾 / 主讲 / 主持、分享题目），
+ * 填系列名、英文副标题、副标题、对象、联系电话、横幅文字；嘉宾最多 6 位（照片、姓名、嘉宾 / 主讲 / 主持、分享题目），
  * 下面马上出图，一键存图。大标题、日期时间、地点用活动本身的（在上面「改活动」里改）。
  */
 import { useCallback, useEffect, useState } from 'react';
@@ -23,6 +23,13 @@ const FIELDS: [keyof Extra, string, string][] = [
   ['slogan', '底部口号', '连接中美资本、项目与专业服务资源']
 ];
 const TAGS = ['嘉宾', '主讲', '主持'];
+/** 打字时就提醒题目会不会超过两行（按每行大约能放几个字估：3 人及以上一排约 12 字，1–2 人约 16 字） */
+function topicTooLong(t: string, n: number) {
+  const per = n >= 3 ? 12 : 16;
+  const len = (x: string) => Array.from(x.trim()).reduce((k, ch) => k + (/[\u2e80-\uffff]/.test(ch) ? 1 : 0.55), 0);
+  const m = /^(.{1,14}?)[｜|：:]\s*(.+)$/.exec((t || '').trim());
+  return m ? len(m[1]) > per || len(m[2]) > per : len(t || '') > per * 2;
+}
 
 export function EventGuestPoster({ eventId, title, when, place, onEditEvent }: { eventId: string; title: string; when?: string; place?: string; onEditEvent?: () => void }) {
   const [st, setSt] = useState<State | null>(null);
@@ -104,7 +111,7 @@ export function EventGuestPoster({ eventId, title, when, place, onEditEvent }: {
         ))}
       </div>
 
-      <p className={styles.label} style={{ marginTop: 18 }}>嘉宾（最多 3 位，按顺序从左到右排）</p>
+      <p className={styles.label} style={{ marginTop: 18 }}>嘉宾（最多 6 位，按顺序排：1–3 位一排；4 位两排各 2；5 位上 3 下 2；6 位两排各 3）</p>
       {st.guests.map((g, i) => {
         const d = drafts[g.id] ?? { name: g.name, tag: g.tag, topic: g.topic };
         return (
@@ -129,6 +136,7 @@ export function EventGuestPoster({ eventId, title, when, place, onEditEvent }: {
                 </select>
               </div>
               <input className={styles.input} value={d.topic} placeholder="这位嘉宾的分享题目（40 字内，海报上两行）" maxLength={40} onChange={(e) => setDrafts({ ...drafts, [g.id]: { ...d, topic: e.target.value } })} />
+              {topicTooLong(d.topic, st.guests.length) && <p className={styles.error} style={{ margin: 0 }}>题目可能超过两行，海报上第二行末尾会打「…」。请改短，或用「：」分成两行（每行约 {st.guests.length >= 3 ? 12 : 16} 字内）。</p>}
               <div className={styles.btnRow}>
                 <button type="button" className={`${styles.btn} ${styles.btnGhost} ${styles.btnSmall}`} disabled={busy || i === 0} onClick={() => post({ action: 'up', id: g.id })}>往前</button>
                 <button type="button" className={`${styles.btn} ${styles.btnGhost} ${styles.btnSmall}`} disabled={busy || i === st.guests.length - 1} onClick={() => post({ action: 'down', id: g.id })}>往后</button>
@@ -139,7 +147,8 @@ export function EventGuestPoster({ eventId, title, when, place, onEditEvent }: {
           </div>
         );
       })}
-      {st.guests.length < 3 && st.ready && (
+      {st.guests.length >= 6 && st.ready && <p className={styles.notice}>最多 6 位，请把其余写进副标题。</p>}
+      {st.guests.length < 6 && st.ready && (
         <div style={{ display: 'flex', gap: 8, padding: '10px 0', borderTop: '1px solid #E6ECEF', flexWrap: 'wrap' }}>
           <input className={styles.input} style={{ width: 160 }} value={add.name} placeholder="嘉宾姓名" maxLength={20} onChange={(e) => setAdd({ ...add, name: e.target.value })} />
           <select className={styles.input} style={{ width: 90 }} value={add.tag} onChange={(e) => setAdd({ ...add, tag: e.target.value })}>

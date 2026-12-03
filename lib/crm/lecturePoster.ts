@@ -1,6 +1,6 @@
 /**
  * 周五会「嘉宾海报」的数据（指令 133；迁移 0064）——电脑后台活动页填，服务器出图（lib/org/lecturePoster.tsx）。
- * - 嘉宾最多 3 位：照片（过微信图片检测，image_checks.target = 'event_guest:<嘉宾 id>'）、姓名、小标签（嘉宾 / 主讲 / 主持）、分享题目。
+ * - 嘉宾最多 6 位（指令 135；迁移 0065 把 0064 的 1–3 放宽到 1–6）：照片（过微信图片检测，image_checks.target = 'event_guest:<嘉宾 id>'）、姓名、小标签（嘉宾 / 主讲 / 主持）、分享题目。
  * - 海报上的其他字（events.poster_extra）：系列名、英文副标题、副标题、对象、联系电话、横幅文字、口号。
  * - 所有字都过钱字样检查（lib/org/money.ts，和小程序发活动页同一套）。
  * - 照片：检测没通过（risky / rejected）的不上海报；检测中（测试站 / 没拿到微信身份时会一直检测中）的照常用——
@@ -16,7 +16,7 @@ import { moneyHit } from '@/lib/org/money';
 import { gateReady, submitImage, urlStates } from './imageGate';
 
 export const GUEST_TAGS = ['嘉宾', '主讲', '主持'] as const;
-export const MAX_GUESTS = 3;
+export const MAX_GUESTS = 6;
 export const DEFAULT_BANNER = '火热报名中 · 扫码加入';
 export const DEFAULT_SLOGAN = '连接中美资本、项目与专业服务资源';
 const TARGET = (id: string) => `event_guest:${id}`;
@@ -122,7 +122,7 @@ export async function guestAction(s: Staff, eventId: string, b: Record<string, u
       for (let i = 0; i < ids.length; i++) await db.query(`UPDATE event_guests SET sort = $2 WHERE id = $1`, [ids[i], 1 + i]);
     };
     if (act === 'add') {
-      if (rows.length >= MAX_GUESTS) throw new CrmError('bad_request', `嘉宾最多 ${MAX_GUESTS} 位`);
+      if (rows.length >= MAX_GUESTS) throw new CrmError('bad_request', `嘉宾最多 ${MAX_GUESTS} 位，请把其余写进副标题`);
       const g = guestInput(b);
       const id = randomUUID();
       await db.query(`INSERT INTO event_guests (id, event_kind, event_id, sort, name, tag, topic, created_by) VALUES ($1, 'event', $2, $3, $4, $5, $6, $7)`,
