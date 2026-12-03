@@ -12,6 +12,7 @@ import { wxConfigured } from '@/lib/crm/wechat';
 import { inviteCodePng, inviterInfo } from '@/lib/crm/cards';
 import { officialVersion, renderOfficial } from '@/lib/poster/service';
 import { toJpegMarked } from '@/lib/poster/compose';
+import { activeFinished } from '@/lib/crm/finishedPoster';
 
 const RENDER_V = 1; // 改了邀请海报排法就加 1，旧缓存作废
 
@@ -24,6 +25,9 @@ async function eventBySlug(slug: string) {
 /** 这位会员这场活动的邀请海报版本（没设官方海报 → null） */
 export async function inviteVersion(contactId: string, slug: string): Promise<string | null> {
   const ev = await eventBySlug(slug);
+  // 指令 136：设了成品海报，邀请海报直接给这张原图（版本跟着图片地址走，换图就换新）
+  const fp = await activeFinished(slug);
+  if (fp) return 'fp-' + createHash('sha256').update(fp.url).digest('hex').slice(0, 21);
   const ov = await officialVersion(ev.id);
   if (!ov) return null;
   const who = await inviterInfo(contactId);
@@ -34,6 +38,13 @@ export async function invitePosterImage(contactId: string, slug: string): Promis
   const ev = await eventBySlug(slug);
   const version = await inviteVersion(contactId, slug);
   if (!version) throw new CrmError('no_official', '这场活动还没有官方海报');
+  if (version.startsWith('fp-')) {
+    // 指令 136：成品海报原图，不叠任何东西
+    const fp = await activeFinished(slug);
+    const r = fp ? await fetch(fp.url, { cache: 'no-store' }).catch(() => null) : null;
+    if (!r?.ok) throw new Error('成品海报取不到');
+    return { jpg: Buffer.from(await r.arrayBuffer()), version, cached: true };
+  }
   const path = `${BLOB_PREFIX}/invite-poster/${ev.id}/${version}.jpg`;
   if (blobConfigured()) {
     const hit = await head(path).catch(() => null);

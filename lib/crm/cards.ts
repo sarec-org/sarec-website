@@ -495,6 +495,8 @@ export async function posterData(contactId: string, slug: string, base: string) 
   const st = await statusOf(pool, contactId);
   const b = base.replace(/\/$/, '');
   const proxied = (u: string | null) => (u ? `${b}/_next/image?url=${encodeURIComponent(u)}&w=1080&q=80` : null);
+  // 指令 136：设了成品海报，转发卡片用它的上半部分（5:4，服务器上传时已裁好）
+  const fp = await import('./finishedPoster').then((m) => m.activeFinished(ev[0].slug)).catch(() => null);
   return {
     event: {
       slug: ev[0].slug,
@@ -505,7 +507,7 @@ export async function posterData(contactId: string, slug: string, base: string) 
       locationName: ev[0].location_name,
       address: ev[0].address,
       feeCents: ev[0].fee_cents,
-      coverUrl: proxied(ev[0].cover_url)
+      coverUrl: proxied(fp ? fp.shareUrl : ev[0].cover_url)
     },
     inviter: {
       name: c[0]?.name && c[0].name !== '微信用户' ? c[0].name : '',

@@ -1,6 +1,6 @@
 /** GET /api/v1/events/:slug —— 活动详情 + 本人报名状态 + 本次需回答的必答题（预览，不写数据） */
 import { previewRegistration } from '@/lib/crm/flow';
-import { handler, isMp12, isMp131, mp131Safe, ok, optionalContact } from '@/lib/crm/http';
+import { handler, isMiniProgramRequest, isMp12, isMp131, mp131Safe, ok, optionalContact } from '@/lib/crm/http';
 import { getPool } from '@/lib/db/client';
 import { seatStatus, takenSeats } from '@/lib/crm/seats';
 import { noMoney } from '@/lib/noMoney';
@@ -36,6 +36,16 @@ export const GET = handler(async (req: Request, { params }: { params: { slug: st
       return null;
     });
     if (st) Object.assign(d2.event, { isLecture: st.isLecture, slides: st.slides });
+  }
+  // 指令 136：设了成品海报 → 多给 finishedPoster（原图＋转发用的上半部分 5:4）；小程序来的请求，封面换成转发用的那张
+  // （1.7.4 的包顶部图和转发卡片都取 coverUrl；整张原样显示要等 1.7.5 读 finishedPoster）。没传成品海报的活动一个字都不变。
+  if (d2.event) {
+    const fp = await import('@/lib/crm/finishedPoster').then((m) => m.activeFinished(params.slug)).catch(() => null);
+    if (fp) {
+      const ev = d2.event as { coverUrl?: string | null; finishedPoster?: unknown };
+      ev.finishedPoster = { url: fp.url, shareUrl: fp.shareUrl };
+      if (await isMiniProgramRequest(req)) ev.coverUrl = fp.shareUrl;
+    }
   }
   return ok(isMp131(req) ? mp131Safe(data) : data);
 });

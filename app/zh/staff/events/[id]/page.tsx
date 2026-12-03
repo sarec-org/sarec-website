@@ -15,6 +15,7 @@ import { EventSlides } from '@/components/crm/staff/EventSlides';
 import { NewEventSent } from '@/components/crm/staff/NewEventNotice';
 import { EventLottery } from '@/components/crm/staff/EventLottery';
 import { EventGuestPoster } from '@/components/crm/staff/EventGuestPoster';
+import { EventFinishedPoster } from '@/components/crm/staff/EventFinishedPoster';
 
 type Ev = Record<string, unknown> & { id: string; slug: string; title: string; checkin_secret: string; registration_open: boolean; is_listed: boolean; event_status: string; fee_cents: number };
 type PrepRow = { event_id: string; total: number; done: number; overdue: number };
@@ -182,6 +183,8 @@ export default function StaffEventDetail({ params }: { params: { id: string } })
                 <a className={styles.btn} style={{ flex: '0 1 auto' }} href="#guest-poster">周五会嘉宾海报（填嘉宾照片＋题目，出图）›</a>
               </div>
             )}
+            {/* 指令 136：成品海报上传位（周五会嘉宾海报旁边，第一屏） */}
+            {can(s, 'ops') && <EventFinishedPoster eventId={params.id} />}
             {tabData && <EventData eventId={params.id} />}
             {/* 指令 89-B 验收 P2-1：报名名单挪到第一屏（原来压在 AI 海报下面、页面最底）；顶上「报名与签到」点了跳到这里 */}
             {(() => {
