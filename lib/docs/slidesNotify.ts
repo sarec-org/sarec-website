@@ -166,15 +166,7 @@ export async function notifySlides(eventId: string, onlyContact?: string): Promi
   );
   const doc = d[0];
   if (!doc) return res;
-  const { rows: due } = await pool.query<{ id: string; contact_id: string; openid: string; phone_e164: string | null; email: string | null }>(
-    `SELECT s.id, s.contact_id, s.openid, c.phone_e164, c.email
-       FROM event_reminder_subs s
-       JOIN contacts c ON c.id = s.contact_id
-      WHERE s.event_id = $1 AND s.kind = 'slides' AND s.status IN ('pending','failed') AND ($2::uuid IS NULL OR s.contact_id = $2)
-        AND NOT EXISTS (SELECT 1 FROM registrations r WHERE r.event_id = s.event_id AND r.contact_id = s.contact_id AND r.status = 'cancelled')
-      LIMIT 500`,
-    [eventId, onlyContact ?? null]
-  );
+  const due = await slidesDue(eventId, onlyContact);
   res.due = due.length;
   const { recordTouch } = await import('@/lib/crm/touch');
   const input: NoticeInput = { docTitle: doc.title, eventTitle: doc.event_title, startsAt: doc.starts_at, timezone: doc.timezone, uploadedAt: new Date(doc.uploaded_at) };
@@ -200,6 +192,23 @@ export async function notifySlides(eventId: string, onlyContact?: string): Promi
   }
   if (res.due) console.log(`[slides-notify] event=${eventId} due=${res.due} sent=${res.sent} failed=${res.failed} blocked=${res.blocked}`);
   return res;
+}
+
+/**
+ * 这场还该收课件通知的人：订阅了 slides、还没发过（pending / failed）、没取消报名。
+ * 发过的是 sent——同一场传第 2、3 份课件时这里查不出来，所以一人一场只发一次（指令 141）。
+ */
+export async function slidesDue(eventId: string, onlyContact?: string) {
+  const { rows } = await getPool().query<{ id: string; contact_id: string; openid: string; phone_e164: string | null; email: string | null }>(
+    `SELECT s.id, s.contact_id, s.openid, c.phone_e164, c.email
+       FROM event_reminder_subs s
+       JOIN contacts c ON c.id = s.contact_id
+      WHERE s.event_id = $1 AND s.kind = 'slides' AND s.status IN ('pending','failed') AND ($2::uuid IS NULL OR s.contact_id = $2)
+        AND NOT EXISTS (SELECT 1 FROM registrations r WHERE r.event_id = s.event_id AND r.contact_id = s.contact_id AND r.status = 'cancelled')
+      LIMIT 500`,
+    [eventId, onlyContact ?? null]
+  );
+  return rows;
 }
 
 /** 报名成功页 / 签到成功页：用户允许了「讲座后把课件发给我」（accepted 里有模板 ID 或 'slides'） */

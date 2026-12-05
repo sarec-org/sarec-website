@@ -16,7 +16,7 @@
 import { randomUUID } from 'node:crypto';
 import { del, list, put } from '@vercel/blob';
 import QRCode from 'qrcode';
-import { getPool } from '@/lib/db/client';
+import { getPool, withTransaction } from '@/lib/db/client';
 import { CrmError } from '@/lib/crm/events';
 import { getSetting } from '@/lib/crm/orders';
 import { BLOB_PREFIX, blobConfigured } from '@/lib/crm/photos';
@@ -207,10 +207,13 @@ export function pptHint(name: string): string | null {
 }
 
 // ── 活动页「传课件」 ───────────────────────────────────────────────
+/** 指令 141：一场最多几份课件 */
+export const MAX_SLIDES = 10;
 export type SlideItem = { id: string; slug: string; title: string; isPublic: boolean; audience: 'all' | 'members'; pageCount: number; pdfBytes: number | null; fullBytes: number | null; qrUrl: string | null; pdfUrl: string | null; fullUrl: string | null; redFlags: DocRow['red_flags']; textReadable: boolean | null; createdAt: string };
 export async function eventSlides(eventId: string, base: string) {
   const e = await eventById(eventId);
-  const { rows } = await getPool().query<DocRow>(`SELECT * FROM chamber_docs WHERE event_id = $1 ORDER BY created_at`, [eventId]);
+  // 指令 141：一场多份，按 sort_order（后台能上移 / 下移）再按上传时间排；老数据 sort_order 都是 0，顺序和以前一样
+  const { rows } = await getPool().query<DocRow>(`SELECT * FROM chamber_docs WHERE event_id = $1 ORDER BY sort_order, created_at`, [eventId]);
   const files = await docFilesAll();
   const skip = await skippedEvents();
   const docs: SlideItem[] = rows.map((d) => ({
@@ -231,15 +234,20 @@ export async function uploadSlides(s: Staff, eventId: string, pdf: Buffer, fullU
   if (pdf.length > 60 * 1024 * 1024) throw new CrmError('bad_request', 'PDF 太大了（最多 60MB）');
   if (!blobConfigured()) throw new CrmError('storage_unconfigured', '图片存储还没有配置');
   const db = getPool();
-  const { rows: same } = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM chamber_docs WHERE event_id = $1`, [eventId]);
-  const title = cut(shareTitleFor(e.title) + (same[0].n ? `（${same[0].n + 1}）` : ''), 40);
-  const slug = `slides-${randomUUID().replace(/-/g, '').slice(0, 10)}`;
-  const { rows } = await db.query<DocRow>(
-    `INSERT INTO chamber_docs (slug, title, summary, sort_order, is_public, created_by, audience, event_id, preview_pages)
-     VALUES ($1, $2, $3, 0, false, $4, $5, $6, 3) RETURNING *`,
-    [slug, title, `${md(e.starts_at)} 讲座课件`, s.contactId, opts.audience === 'members' ? 'members' : 'all', eventId]
-  );
-  const doc = rows[0];
+  // 指令 141：一场最多 10 份；一次多选同时传几份时，锁住这场排队编号（标题「（2）（3）」、排序不会撞）
+  const doc = await withTransaction(async (tx) => {
+    await tx.query(`SELECT id FROM events WHERE id = $1 FOR UPDATE`, [eventId]);
+    const { rows: same } = await tx.query<{ n: number; mx: number }>(`SELECT count(*)::int AS n, coalesce(max(sort_order), 0)::int AS mx FROM chamber_docs WHERE event_id = $1`, [eventId]);
+    if (same[0].n >= MAX_SLIDES) throw new CrmError('bad_request', `一场最多 ${MAX_SLIDES} 份课件，已经有 ${same[0].n} 份了。要换就先删掉一份`);
+    const title = cut(shareTitleFor(e.title) + (same[0].n ? `（${same[0].n + 1}）` : ''), 40);
+    const slug = `slides-${randomUUID().replace(/-/g, '').slice(0, 10)}`;
+    const { rows } = await tx.query<DocRow>(
+      `INSERT INTO chamber_docs (slug, title, summary, sort_order, is_public, created_by, audience, event_id, preview_pages)
+       VALUES ($1, $2, $3, $7, false, $4, $5, $6, 3) RETURNING *`,
+      [slug, title, `${md(e.starts_at)} 讲座课件`, s.contactId, opts.audience === 'members' ? 'members' : 'all', eventId, same[0].n ? same[0].mx + 1 : 0]
+    );
+    return rows[0];
+  });
   try {
     if (!fullUrl) fullUrl = (await put(`${BLOB_PREFIX}/docs/${doc.id}/${randomUUID().slice(0, 8)}-full.pdf`, pdf, { access: 'public', contentType: 'application/pdf', addRandomSuffix: false })).url;
     const r = await processLecture(doc, pdf, fullUrl, s.name || s.email, e.title, opts.onStage);
@@ -402,6 +410,43 @@ export async function removeHiddenSlide(eventId: string, docId: string) {
   if (!rows[0]) throw new CrmError('not_found', '找不到这份课件');
   if (rows[0].is_public) throw new CrmError('bad_request', '这份还公开着，先点「撤回」再删');
   await getPool().query(`DELETE FROM chamber_docs WHERE id = $1 AND event_id = $2 AND NOT is_public`, [docId, eventId]);
+  (await import('@/lib/crm/board')).clearBoardCache();
+  return { message: '已删掉这份课件' };
+}
+
+// ── 指令 141：一场多份——排序、删除 ─────────────────────────────────────
+/** 上移 / 下移一份（这场里按现在的顺序重新编号 1..n） */
+export async function moveSlide(eventId: string, docId: string, dir: 'up' | 'down') {
+  return withTransaction(async (db) => {
+    const { rows } = await db.query<{ id: string }>(`SELECT id FROM chamber_docs WHERE event_id = $1 ORDER BY sort_order, created_at FOR UPDATE`, [eventId]);
+    const ids = rows.map((r) => r.id);
+    const i = ids.indexOf(docId);
+    if (i < 0) throw new CrmError('not_found', '找不到这份课件');
+    const j = dir === 'up' ? i - 1 : i + 1;
+    if (j < 0 || j >= ids.length) return { message: dir === 'up' ? '已经是第一份了' : '已经是最后一份了' };
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    await db.query(`UPDATE chamber_docs d SET sort_order = x.n, updated_at = now() FROM unnest($1::uuid[]) WITH ORDINALITY AS x(id, n) WHERE d.id = x.id`, [ids]);
+    (await import('@/lib/crm/board')).clearBoardCache();
+    return { message: dir === 'up' ? '已上移' : '已下移' };
+  });
+}
+/** 一次多选传完以后，按选的顺序排好：ids 里的几份按给的顺序排在最后，其余保持原顺序 */
+export async function reorderSlides(eventId: string, order: string[]) {
+  return withTransaction(async (db) => {
+    const { rows } = await db.query<{ id: string }>(`SELECT id FROM chamber_docs WHERE event_id = $1 ORDER BY sort_order, created_at FOR UPDATE`, [eventId]);
+    const have = rows.map((r) => r.id);
+    const want = order.filter((x, k) => have.includes(x) && order.indexOf(x) === k);
+    const ids = [...have.filter((x) => !want.includes(x)), ...want];
+    await db.query(`UPDATE chamber_docs d SET sort_order = x.n, updated_at = now() FROM unnest($1::uuid[]) WITH ORDINALITY AS x(id, n) WHERE d.id = x.id`, [ids]);
+    (await import('@/lib/crm/board')).clearBoardCache();
+    return { message: '已按选的顺序排好' };
+  });
+}
+/** 电脑后台删一份（公开着的也能删；前端先弹确认）。小程序 1.7.4 还是走 removeHiddenSlide（只能删撤回了的） */
+export async function removeSlide(eventId: string, docId: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(docId)) throw new CrmError('not_found', '找不到这份课件');
+  const { rowCount } = await getPool().query(`DELETE FROM chamber_docs WHERE id = $1 AND event_id = $2`, [docId, eventId]);
+  if (!rowCount) throw new CrmError('not_found', '找不到这份课件');
   (await import('@/lib/crm/board')).clearBoardCache();
   return { message: '已删掉这份课件' };
 }
