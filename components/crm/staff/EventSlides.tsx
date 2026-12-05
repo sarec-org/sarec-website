@@ -141,41 +141,16 @@ export function EventSlides({ eventId }: { eventId: string }) {
         {msg && <p className={msg.ok ? styles.success : styles.error}>{msg.text}</p>}
         {d === null ? <p className={styles.small}>正在读取…</p> : null}
         {d && !d.docs.length && <p className={styles.small}>这场还没挂课件。{d.event.skipped ? '（已标「这场没有课件」，工作台不再提醒）' : ''}</p>}
-        {d && d.docs.length > 0 && <p className={styles.small} style={{ margin: '0 0 4px' }}>这场已有 {d.docs.length} 份（最多 {MAX} 份），小程序里按下面的顺序列出。</p>}
-        {d?.docs.map((x, i) => (
-          <div key={x.id} style={{ borderTop: '1px solid rgba(255,255,255,0.12)', padding: '8px 0' }}>
-            <p className={styles.cardTitle} style={{ margin: '0 0 4px' }}>
-              {i + 1}. {x.title} <span className={styles.small}>{x.isPublic ? '· 已公开' : '· 未公开'} · {x.audience === 'members' ? '仅会员看完整版' : '所有人能看能下'}</span>
-            </p>
-            <p className={styles.small} style={{ margin: '0 0 6px' }}>
-              {x.pageCount} 页{x.pdfBytes ? ` · 手机版 ${mb(x.pdfBytes)}` : ''}{x.fullBytes ? ` · 原稿 ${mb(x.fullBytes)}` : ''}
-            </p>
-            {x.redFlags.length > 0 && <p className={styles.notice}>可能影响小程序审核的字样：{x.redFlags.map((f) => `第 ${f.page} 页（${f.words.join('、')}）`).join('；')}</p>}
-            {x.textReadable === false && <p className={styles.small}>这份是图片做的 PDF，系统读不到字，请自己翻一遍有没有金额、会费、收款方式、收益承诺。</p>}
-            <div className={styles.btnRow}>
-              {x.qrUrl && <a className={`${styles.btn} ${styles.btnGhost}`} href={x.qrUrl} download>下载小程序码</a>}
-              {x.pdfUrl && <a className={`${styles.btn} ${styles.btnQuiet}`} href={x.pdfUrl} target="_blank" rel="noreferrer">看手机版 PDF</a>}
-              {x.fullUrl && <a className={`${styles.btn} ${styles.btnQuiet}`} href={x.fullUrl} target="_blank" rel="noreferrer">下载原稿</a>}
-              <label className={styles.small} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <input type="checkbox" disabled={busy} checked={x.audience === 'members'} onChange={(e) => change(x, { audience: e.target.checked ? 'members' : 'all' })} /> 仅会员看完整版
-              </label>
-              <button className={`${styles.btn} ${styles.btnQuiet}`} disabled={busy} onClick={() => change(x, { isPublic: !x.isPublic })}>{x.isPublic ? '撤回（先不公开）' : '公开'}</button>
-              <button className={`${styles.btn} ${styles.btnQuiet}`} disabled={busy || i === 0} onClick={() => move(x, 'up')}>上移</button>
-              <button className={`${styles.btn} ${styles.btnQuiet}`} disabled={busy || i === d.docs.length - 1} onClick={() => move(x, 'down')}>下移</button>
-              <button className={`${styles.btn} ${styles.btnQuiet}`} disabled={busy} onClick={() => removeDoc(x)}>删除</button>
-            </div>
-          </div>
-        ))}
-        <div className={styles.btnRow} style={{ marginTop: 8 }}>
+        <div className={styles.btnRow} style={{ margin: '4px 0 10px' }}>
           <label className={styles.btn} style={{ cursor: busy || running || (d?.docs.length ?? 0) >= MAX ? 'default' : 'pointer', opacity: busy || running || (d?.docs.length ?? 0) >= MAX ? 0.6 : 1 }}>
             {running ? '正在传…' : (d?.docs.length ?? 0) >= MAX ? `已满 ${MAX} 份` : d?.docs.length ? '再传一份课件（PDF，可一次多选）' : '传课件（PDF，可一次多选）'}
             <input type="file" multiple accept="application/pdf,.pdf,.ppt,.pptx" hidden disabled={busy || running || (d?.docs.length ?? 0) >= MAX} onChange={(e) => { const fl = Array.from(e.target.files ?? []); e.target.value = ''; void sendMany(fl); }} />
           </label>
           <label className={styles.small} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <input type="checkbox" checked={membersOnly} onChange={(e) => setMembersOnly(e.target.checked)} /> 这份仅会员看完整版（不勾 = 所有人能看能下）
+            <input type="checkbox" checked={membersOnly} onChange={(e) => setMembersOnly(e.target.checked)} /> 这次传的仅会员看完整版（不勾 = 所有人能看能下；先勾再选文件）
           </label>
           <label className={styles.small} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <input type="checkbox" checked={holdBack} onChange={(e) => setHoldBack(e.target.checked)} /> 先不公开（不勾 = 传完直接在小程序里显示）
+            <input type="checkbox" checked={holdBack} onChange={(e) => setHoldBack(e.target.checked)} /> 这次传的先不公开（不勾 = 传完直接在小程序里显示）
           </label>
           {d && !d.docs.length && d.event.ended && !d.event.skipped && <button className={`${styles.btn} ${styles.btnQuiet}`} disabled={busy} onClick={skip}>这场没有课件</button>}
         </div>
@@ -193,7 +168,32 @@ export function EventSlides({ eventId }: { eventId: string }) {
             )}
           </div>
         ))}
-        <p className={styles.small} style={{ marginBottom: 0 }}>选好 PDF 就自动开始传（一次可以多选几个，按住 ⌘ / Ctrl 点；一场最多 10 份），传完直接在小程序里显示（要先不公开就勾上面那一项）。传完以后这里一直有「再传一份」，之后补传用。同一场传几份，「课件上传后通知我」每人只发一次。小程序 1.7.2 起，讲座现场也能用手机传：工作台 › 这场活动 › 传课件（从微信聊天记录里选 PDF）。</p>
+        {d && d.docs.length > 0 && <p className={styles.small} style={{ margin: '0 0 4px' }}>这场已有 {d.docs.length} 份（最多 {MAX} 份），小程序里按下面的顺序列出。</p>}
+        {d?.docs.map((x, i) => (
+          <div key={x.id} style={{ borderTop: '1px solid rgba(255,255,255,0.12)', padding: '8px 0' }}>
+            <p className={styles.cardTitle} style={{ margin: '0 0 4px' }}>
+              {i + 1}. {x.title} <span className={styles.small}>{x.isPublic ? `· 已公开 · ${x.audience === 'members' ? '仅会员看完整版' : '所有人能看能下'}` : '· 已撤回：小程序里看不到（只有后台看得到）'}</span>
+            </p>
+            <p className={styles.small} style={{ margin: '0 0 6px' }}>
+              {x.pageCount} 页{x.pdfBytes ? ` · 手机版 ${mb(x.pdfBytes)}` : ''}{x.fullBytes ? ` · 原稿 ${mb(x.fullBytes)}` : ''}
+            </p>
+            {x.redFlags.length > 0 && <p className={styles.notice}>可能影响小程序审核的字样：{x.redFlags.map((f) => `第 ${f.page} 页（${f.words.join('、')}）`).join('；')}</p>}
+            {x.textReadable === false && <p className={styles.small}>这份是图片做的 PDF，系统读不到字，请自己翻一遍有没有金额、会费、收款方式、收益承诺。</p>}
+            <div className={styles.btnRow}>
+              {x.qrUrl && <a className={`${styles.btn} ${styles.btnGhost}`} href={x.qrUrl} download>下载小程序码</a>}
+              {x.pdfUrl && <a className={`${styles.btn} ${styles.btnQuiet}`} href={x.pdfUrl} target="_blank" rel="noreferrer">看手机版 PDF</a>}
+              {x.fullUrl && <a className={`${styles.btn} ${styles.btnQuiet}`} href={x.fullUrl} target="_blank" rel="noreferrer">下载原稿</a>}
+              <label className={styles.small} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <input type="checkbox" disabled={busy} checked={x.audience === 'members'} onChange={(e) => change(x, { audience: e.target.checked ? 'members' : 'all' })} /> 仅会员看完整版
+              </label>
+              <button className={`${styles.btn} ${styles.btnQuiet}`} disabled={busy} onClick={() => change(x, { isPublic: !x.isPublic })}>{x.isPublic ? '撤回（先不公开）' : '公开'}</button>
+              <button className={`${styles.btn} ${styles.btnQuiet}`} disabled={busy || i === 0} onClick={() => move(x, 'up')}>上移</button>
+              <button className={`${styles.btn} ${styles.btnQuiet}`} disabled={busy || i === d.docs.length - 1} onClick={() => move(x, 'down')}>下移</button>
+              <button className={`${styles.btn} ${styles.btnQuiet}`} style={{ color: '#E57373', marginLeft: 12 }} disabled={busy} onClick={() => removeDoc(x)}>删除</button>
+            </div>
+          </div>
+        ))}
+        <p className={styles.small} style={{ marginBottom: 0 }}>选好 PDF 就自动开始传（一次可以多选几个，按住 ⌘ / Ctrl 点；一场最多 10 份），传完直接在小程序里显示（要先不公开就勾上面那一项）。传完以后这里一直有「再传一份」，之后补传用。「课件上传后通知我」：第一份公开时通知一次，同一场后来补传的不再另发（通知里点进去能看到这场全部课件）。小程序 1.7.2 起，讲座现场也能用手机传：工作台 › 这场活动 › 传课件（从微信聊天记录里选 PDF）。</p>
       </div>
     </div>
   );

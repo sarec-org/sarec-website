@@ -42,7 +42,7 @@ export const POST = handler(async (req: Request, { params }: { params: { id: str
   if (Array.isArray(b.reorder)) return ok({ ...(await reorderSlides(params.id, b.reorder.map(String).slice(0, 20))), ...(await eventSlides(params.id, siteUrl(req))) });
   if (b.docId) {
     const d = await updateSlide(params.id, b.docId, { isPublic: b.isPublic, audience: b.audience });
-    return ok({ message: `已改好：${d.is_public ? '公开' : '先不公开'} · ${d.audience === 'members' ? '仅会员看完整版' : '所有人能看能下'}${d.notice ? `。${d.notice}` : ''}`, ...(await eventSlides(params.id, siteUrl(req))) });
+    return ok({ message: d.is_public ? `已改好：公开 · ${d.audience === 'members' ? '仅会员看完整版' : '所有人能看能下'}${d.notice ? `。${d.notice}` : ''}` : '已撤回：小程序里看不到了（只有后台看得到）', ...(await eventSlides(params.id, siteUrl(req))) });
   }
   const name = typeof b.name === 'string' ? b.name.slice(0, 120) : '';
   const hint = pptHint(name);

@@ -239,7 +239,9 @@ export async function uploadSlides(s: Staff, eventId: string, pdf: Buffer, fullU
     await tx.query(`SELECT id FROM events WHERE id = $1 FOR UPDATE`, [eventId]);
     const { rows: same } = await tx.query<{ n: number; mx: number }>(`SELECT count(*)::int AS n, coalesce(max(sort_order), 0)::int AS mx FROM chamber_docs WHERE event_id = $1`, [eventId]);
     if (same[0].n >= MAX_SLIDES) throw new CrmError('bad_request', `一场最多 ${MAX_SLIDES} 份课件，已经有 ${same[0].n} 份了。要换就先删掉一份`);
-    const title = cut(shareTitleFor(e.title) + (same[0].n ? `（${same[0].n + 1}）` : ''), 40);
+    // 第 2 份起标题用文件名（东哥视角审查：几份都叫「课件｜讲座名（2）（3）」分不清哪份是哪份）；没有文件名还是「（2）」
+    const base = name.replace(/\.pdf$/i, '').replace(/[_]+/g, ' ').trim();
+    const title = same[0].n ? cut(base ? `课件｜${base}` : shareTitleFor(e.title) + `（${same[0].n + 1}）`, 40) : cut(shareTitleFor(e.title), 40);
     const slug = `slides-${randomUUID().replace(/-/g, '').slice(0, 10)}`;
     const { rows } = await tx.query<DocRow>(
       `INSERT INTO chamber_docs (slug, title, summary, sort_order, is_public, created_by, audience, event_id, preview_pages)
