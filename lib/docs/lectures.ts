@@ -23,7 +23,7 @@ async function docsFor(eventIds: string[]): Promise<DocLite[]> {
   if (!eventIds.length) return [];
   const { rows } = await getPool().query<DocLite>(
     `SELECT id, slug, title, is_public, jsonb_array_length(pages) AS pages_n, audience, pdf_bytes, event_id FROM chamber_docs
-      WHERE event_id = ANY($1::uuid[]) ORDER BY created_at`,
+      WHERE event_id = ANY($1::uuid[]) ORDER BY sort_order, created_at`, // 指令 141：按后台排的顺序（老数据都是 0，和以前一样）
     [eventIds]
   );
   return rows;
