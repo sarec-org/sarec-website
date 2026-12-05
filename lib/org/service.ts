@@ -24,6 +24,7 @@ import { submitImage } from '@/lib/crm/imageGate';
 import { checkTemplateForEvent } from './posterTemplates';
 import { moneyHit } from './money';
 import { checkOwnForEvent, getOwnPoster, ownPublicUrl } from './posterOwn';
+import { cleanGuests, guestsDiffer, guestsText, hasOrgGuests, orgGuests, orgGuestsReady, rawPhotoUrls, saveOrgGuests } from './orgGuests';
 import { CHAIN_TEMPLATE, FEE_LABEL, FORM_FIELDS, PROMISE_POINTS, PROMISE_SECTIONS, PROMISE_TITLE, PROMISE_VERSION, TEMPLATES, bannedWord, disclosure } from './texts';
 
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -321,7 +322,8 @@ function statusLabel(e: Pick<OrgEvent, 'status' | 'starts_at' | 'ends_at'>): str
 export async function templates(contactId: string) {
   await pickOrg(contactId);
   const list = [...TEMPLATES, ...((await chainOn()) ? [CHAIN_TEMPLATE] : [])];
-  return { templates: list, fields: FORM_FIELDS };
+  // 1.7.5（迁移 0068）：嘉宾栏开没开通——小程序据此出不出「嘉宾」那一栏
+  return { templates: list, fields: FORM_FIELDS, guestsOn: await orgGuestsReady() };
 }
 
 // ── 发活动 / 改活动 ───────────────────────────────────────────────────
@@ -393,7 +395,9 @@ export async function createEvent(contactId: string, b: Input, orgId?: string | 
   const m = await pickOrg(contactId, orgId);
   if (m.status !== 'active') throw new CrmError('forbidden', '主办方已停用，不能发新活动。有疑问请联系商会');
   const x = await cleanInput(b, true);
-  const sec = await secCheck(contactId, [x.title, x.posterTitle, x.theme, x.guest, x.description, x.locationName, x.address, x.question].filter(Boolean).join('\n'));
+  // 1.7.5 指令 144 ④：嘉宾栏（不带 = 老包，不动；带了就整份存）
+  const guests = await cleanGuests(b.guests, contactId, m.id);
+  const sec = await secCheck(contactId, [x.title, x.posterTitle, x.theme, x.guest, guestsText(guests), x.description, x.locationName, x.address, x.question].filter(Boolean).join('\n'));
   // 需审核模式（老规矩）：新主办方前 N 场（暂定 3）先等工作人员放行；之后机器检测通过就直接公开。
   // 自动模式（指令 81，先发后审）：不再有"前几场人工放行"，机器检测通过就直接公开；没通过的照旧拦（risky 在 secCheck 里已拒），
   // 检测服务没配置（skipped）只在非正式环境算过，正式环境照旧进"等放行"。
@@ -421,6 +425,7 @@ export async function createEvent(contactId: string, b: Input, orgId?: string | 
   if (x.theme || x.guest) await getPool().query(`UPDATE org_events SET theme = $2, guest = $3 WHERE id = $1`, [rows[0].id, x.theme ?? null, x.guest ?? null]);
   // 0063：填了海报大字才写（老版本小程序不传）
   if (x.posterTitle) await getPool().query(`UPDATE org_events SET poster_title = $2 WHERE id = $1`, [rows[0].id, x.posterTitle]);
+  if (guests && guests.length) await saveOrgGuests(getPool(), rows[0].id, guests, contactId);
   return {
     id: rows[0].id, code: rows[0].code, status,
     message: status === 'published' ? '已发布。下一步：发到群、存海报'
@@ -436,6 +441,9 @@ export async function updateEvent(contactId: string, eventId: string, b: Input) 
     if (m.status !== 'active') throw new CrmError('forbidden', '主办方已停用，不能改活动');
     if (['taken_down', 'rejected', 'cancelled'].includes(ev.status)) throw new CrmError('bad_request', '这场活动已下架或取消，不能再改。可以「再办一场」');
     const x = await cleanInput(b, false, ev);
+    // 1.7.5 指令 144 ④：带了 guests 才改嘉宾（老包不带 = 不动；空数组 = 清空）
+    const guests = await cleanGuests(b.guests, contactId, ev.organizer_id, db);
+    const guestsChanged = guests !== undefined && guestsDiffer(guests, await orgGuests(ev.id, '', db), await rawPhotoUrls(ev.id, db));
     // 1.7.0：带了 posterTpl 才改模板（空 = 不用模板）；没带这个字段（老版本小程序）= 不动
     const posterTpl: string | null = 'posterTpl' in b ? (b.posterTpl === ev.poster_tpl ? ev.poster_tpl : await checkTemplateForEvent(b.posterTpl, db)) : ev.poster_tpl;
     let posterOwn = 'posterOwn' in b ? (b.posterOwn === ev.poster_own ? ev.poster_own : await checkOwnForEvent(b.posterOwn, contactId, ev.organizer_id, db)) : ev.poster_own;
@@ -450,16 +458,16 @@ export async function updateEvent(contactId: string, eventId: string, b: Input) 
     // 0063：海报大字（undefined = 没传，不动）
     const posterTitle = x.posterTitle === undefined ? ev.poster_title ?? null : x.posterTitle;
     const ptChanged = posterTitle !== (ev.poster_title ?? null);
-    const textChanged = [x.title !== ev.title, (x.description ?? null) !== (ev.description ?? null), x.locationName !== ev.location_name, (x.address ?? null) !== (ev.address ?? null), (x.question ?? null) !== (ev.question ?? null), themeChanged, ptChanged].some(Boolean);
+    const textChanged = [x.title !== ev.title, (x.description ?? null) !== (ev.description ?? null), x.locationName !== ev.location_name, (x.address ?? null) !== (ev.address ?? null), (x.question ?? null) !== (ev.question ?? null), themeChanged, ptChanged, guestsChanged].some(Boolean);
     let status = ev.status;
     let sec = ev.sec_status;
     if (textChanged) {
-      sec = await secCheck(contactId, [x.title, posterTitle, theme, guest, x.description, x.locationName, x.address, x.question].filter(Boolean).join('\n'));
+      sec = await secCheck(contactId, [x.title, posterTitle, theme, guest, guestsText(guests), x.description, x.locationName, x.address, x.question].filter(Boolean).join('\n'));
       if (!machineOk(sec)) status = 'review';
     }
     // 第 8 条：改了时间 / 地点 → 活动页自动用新的；提示主办方旧海报要重新生成
     const infoChanged = new Date(ev.starts_at).getTime() !== x.startsAt.getTime() || (ev.ends_at ? new Date(ev.ends_at).getTime() : null) !== (x.endsAt ? x.endsAt.getTime() : null)
-      || x.locationName !== ev.location_name || (x.address ?? null) !== (ev.address ?? null) || x.title !== ev.title || themeChanged || ptChanged
+      || x.locationName !== ev.location_name || (x.address ?? null) !== (ev.address ?? null) || x.title !== ev.title || themeChanged || ptChanged || guestsChanged
       // 1.7.4：换了海报模板 / 自己的海报，旧海报也过时了（改活动「已保存」弹窗给「重新出海报」）
       || tplNext !== (ev.poster_tpl ?? null) || posterOwn !== (ev.poster_own ?? null);
     await db.query(
@@ -471,13 +479,14 @@ export async function updateEvent(contactId: string, eventId: string, b: Input) 
     );
     if (themeChanged) await db.query(`UPDATE org_events SET theme = $2, guest = $3 WHERE id = $1`, [ev.id, theme, guest]);
     if (ptChanged) await db.query(`UPDATE org_events SET poster_title = $2 WHERE id = $1`, [ev.id, posterTitle]);
+    if (guestsChanged && guests) await saveOrgGuests(db, ev.id, guests, contactId);
     // 名额改大了：候补的人按顺序补上
     await fillWaitlist(db, ev.id);
     const posterStale = infoChanged && ev.poster_version > 0;
     return {
       ok: true, status, posterStale,
       message: (status === 'review' && ev.status !== 'review' ? '已保存。改过的文字要等商会看一眼再公开。' : '已保存，报名页已经是新的了。')
-        + (posterStale ? '海报上的内容改了（时间、地点、标题或海报），旧海报上还是原来的，请重新出海报再发。' : '')
+        + (posterStale ? '海报上的内容改了（时间、地点、标题、嘉宾或海报），旧海报上还是原来的，请重新出海报再发。' : '')
     };
   });
 }
@@ -503,7 +512,9 @@ export async function eventForEdit(contactId: string, eventId: string, base = ''
       // 0062：本期主题 / 嘉宾（没填 null）
       theme: ev.theme ?? null, guest: ev.guest ?? null,
       // 0063：海报大字（没填 null）
-      posterTitle: ev.poster_title ?? null
+      posterTitle: ev.poster_title ?? null,
+      // 1.7.5（0068）：嘉宾（photo = 照片编号，原样交回来就行；photoUrl 给小程序显示；photoState risky / rejected = 没通过检测）
+      guests: await orgGuests(ev.id, base)
     },
     role: m.role
   };
@@ -846,6 +857,8 @@ export async function posterData(contactId: string, eventId: string, base: strin
   const tplVer = ev.poster_tpl && !ev.poster_own
     ? (await pool.query<{ version: number }>(`SELECT version FROM poster_templates WHERE id = $1`, [ev.poster_tpl])).rows[0]?.version ?? null
     : null;
+  // 1.7.5：有嘉宾（没用自己的海报）→ 服务器出嘉宾海报（照东哥 11 号海报的结构）
+  const guestPoster = !ev.poster_own && (await hasOrgGuests(ev.id, pool));
   return {
     event: { code: ev.code, title: ev.title, when: whenText(ev), locationName: ev.location_name, address: ev.address, fee: feeLabel(ev), mode: ev.mode },
     organizer: { name: o[0].name, logoUrl: o[0].logo_url ? `${b}/_next/image?url=${encodeURIComponent(o[0].logo_url)}&w=256&q=80` : null },
@@ -855,7 +868,8 @@ export async function posterData(contactId: string, eventId: string, base: strin
     posterTpl: ev.poster_tpl ?? null,
     posterUrl: ev.poster_own
       ? `${b}/api/v1/org/events/${ev.id}/poster.png?v=${new Date(ev.updated_at).getTime()}-o${ev.poster_own.slice(0, 8)}`
-      : tplVer != null ? `${b}/api/v1/org/events/${ev.id}/poster.png?v=${new Date(ev.updated_at).getTime()}-${tplVer}` : null
+      : guestPoster ? `${b}/api/v1/org/events/${ev.id}/poster.png?v=${new Date(ev.updated_at).getTime()}-g`
+        : tplVer != null ? `${b}/api/v1/org/events/${ev.id}/poster.png?v=${new Date(ev.updated_at).getTime()}-${tplVer}` : null
   };
 }
 
