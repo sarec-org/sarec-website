@@ -24,6 +24,7 @@ import { DEFAULT_BOX, LARGE, fetchTemplateImage, getTemplate, isSlotBox, type Sl
 import { getOwnPoster, ownPosterBlocked } from './posterOwn';
 import { fillInfoOf, isFillLayout, parseFillOpts, renderFillPoster } from './posterFill';
 import { withPosterTitle } from './posterSample';
+import { guestsForPoster } from './orgGuests';
 
 const W = LARGE.w;
 const H = LARGE.h;
@@ -474,7 +475,7 @@ export async function eventPosterPng(contactId: string, eventId: string, base?: 
   const pool = getPool();
   const { ev } = await eventAccess(pool, contactId, eventId, 'helper');
   if (ev.status !== 'published' && ev.status !== 'review') throw new CrmError('event_closed', '这场活动已下架或取消，不能出海报');
-  const { rows: o } = await pool.query<{ name: string; logo_url: string | null }>(`SELECT name, logo_url FROM organizers WHERE id = $1`, [ev.organizer_id]);
+  const { rows: o } = await pool.query<{ name: string; logo_url: string | null; public_contact: string | null }>(`SELECT name, logo_url, public_contact FROM organizers WHERE id = $1`, [ev.organizer_id]);
   const info: PosterInfo = {
     title: clean(ev.title), when: whenText(ev), locationName: clean(ev.location_name), address: clean(ev.address), organizer: clean(o[0]?.name),
     ...dayTimeText(ev), orgLogoUrl: o[0]?.logo_url ?? null
@@ -487,6 +488,20 @@ export async function eventPosterPng(contactId: string, eventId: string, base?: 
     if (!res.ok) throw new Error(`海报图取不到（${res.status}）`);
     const [image, qr] = [Buffer.from(await res.arrayBuffer()), await codePng(ev.code, 'register', contactId)];
     return renderOwnPoster({ image, aiGenerated: own.ai_generated, info, qr, badge: await aiBadgeConfig(pool) });
+  }
+  // 1.7.5 指令 144 ④：填了嘉宾 → 嘉宾海报（复用周五会嘉宾海报版式，照东哥 11 号海报的结构，不另起风格）；底栏换成这家主办方
+  const guests = await guestsForPoster(ev.id, pool);
+  if (guests.length) {
+    const qr = await codePng(ev.code, 'register', contactId);
+    const logo = o[0]?.logo_url ? await fetch(o[0].logo_url, { cache: 'no-store' }).then((r) => (r.ok ? r.arrayBuffer().then((x) => Buffer.from(x)) : null)).catch(() => null) : null;
+    const { renderLecturePoster, lectureDate, lecturePlace } = await import('./lecturePoster');
+    const tz = ev.timezone || 'America/Los_Angeles';
+    return renderLecturePoster({
+      series: '', title: clean(ev.poster_title) || clean(ev.title), titleEn: '', subtitle: clean(ev.theme), guests,
+      banner: '火热报名中 · 扫码加入', audience: '',
+      date: lectureDate(ev.starts_at, ev.ends_at, tz), place: lecturePlace(clean(ev.location_name), clean(ev.address)), phone: clean(o[0]?.public_contact).slice(0, 30),
+      orgName: clean(o[0]?.name), orgEn: '', slogan: '', qrCaption: '扫码报名', orgLogo: logo
+    }, qr);
   }
   if (!ev.poster_tpl) throw new CrmError('not_found', '这场活动没有选海报模板');
   const tpl = await getTemplate(ev.poster_tpl, pool);
