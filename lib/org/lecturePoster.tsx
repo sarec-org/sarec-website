@@ -32,6 +32,8 @@ export type LectureInfo = {
   banner: string;
   audience: string; date: string; place: string[]; phone: string;
   orgName: string; orgEn: string; slogan: string; qrCaption: string;
+  /** 1.7.5 主办方活动（指令 144 ④）：底栏左边的 logo。不给（undefined）= 商会 logo（周五会）；null = 主办方没传 logo，画主办方名字的第一个字 */
+  orgLogo?: Buffer | null;
 };
 
 const WK = ['日', '一', '二', '三', '四', '五', '六'];
@@ -203,21 +205,33 @@ export async function renderLecturePoster(info: LectureInfo, qr: Buffer): Promis
   }
 
   // ── 底栏 ──
-  const fTop = Math.max(y + 28, 1578);
+  // 主办方活动（orgLogo 给了）信息行一般只有日期、地点：不撑到周五会的最小高度，免得中间空一大块
+  const fTop = Math.max(y + 28, info.orgLogo !== undefined ? 1240 : 1578);
   const H = fTop + 372;
   const foot: JSX.Element[] = [];
   foot.push(<div key="foot" style={{ position: 'absolute', left: 0, top: fTop, width: W, height: H - fTop, display: 'flex', backgroundImage: `linear-gradient(180deg, ${BAND2}, #0E2C5F)` }} />);
-  const lg = `data:image/png;base64,${(await logo()).toString('base64')}`;
-  box({ left: 84, top: fTop + 46, width: 250, height: 250, borderRadius: 10, background: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }, <img src={lg} width={228} height={228} />);
+  const ownLogo = info.orgLogo ? await sharp(info.orgLogo, { failOn: 'none' }).rotate().flatten({ background: '#FFFFFF' }).resize(456, 456, { fit: 'contain', background: '#FFFFFF' }).png().toBuffer().catch(() => null) : null;
+  const lg = info.orgLogo === undefined ? `data:image/png;base64,${(await logo()).toString('base64')}` : ownLogo ? `data:image/png;base64,${ownLogo.toString('base64')}` : null;
+  box({ left: 84, top: fTop + 46, width: 250, height: 250, borderRadius: 10, background: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
+    lg ? <img src={lg} width={228} height={228} />
+      : <div style={{ display: 'flex', fontFamily: 'NotoSerifSC, NotoSansSC', fontWeight: 900, fontSize: 132, color: NAVY }}>{Array.from(info.orgName || '办')[0]}</div>);
   box({ left: 392, top: fTop + 66, width: 1, height: 210, background: 'rgba(255,255,255,0.22)' });
   const cx = 560;
-  const on = fitOne(info.orgName, SB, 38, 26, 300, 0.04);
-  T(cx, fTop + 72, on.text, SB, on.size, '#FFFFFF', { track: 0.04, align: 'c', family: 'NotoSerifSC, NotoSansSC', weight: 700 });
+  if (info.orgLogo !== undefined) {
+    // 主办方活动：上面一行小字「主办方」，下面主办方名字（最多两行），整块在底栏里上下居中
+    const nl = wrapLines(info.orgName || '主办方', SB, 36, 300, 0.04, 2);
+    const top = fTop + 168 - Math.round((34 + 14 + nl.length * 52) / 2);
+    T(cx, top, '主办方', R, 24, GOLD, { track: 0.3, align: 'c' });
+    nl.forEach((l, j) => T(cx, top + 48 + j * 52, l, SB, 36, '#FFFFFF', { track: 0.04, align: 'c', family: 'NotoSerifSC, NotoSansSC', weight: 700 }));
+  } else {
+    const on = fitOne(info.orgName, SB, 38, 26, 300, 0.04);
+    T(cx, fTop + 72, on.text, SB, on.size, '#FFFFFF', { track: 0.04, align: 'c', family: 'NotoSerifSC, NotoSansSC', weight: 700 });
+  }
   if (info.orgEn) {
     const oe = fitOne(info.orgEn, R, 13, 10, 320, 0.1);
     T(cx, fTop + 134, oe.text, R, oe.size, 'rgba(255,255,255,0.62)', { track: 0.1, align: 'c' });
   }
-  wrapLines(info.slogan, R, 21, 280, 0.02, 2).forEach((l, j) => T(cx, fTop + 182 + j * 34, l, R, 21, '#D7DEEA', { track: 0.02, align: 'c' }));
+  if (info.slogan) wrapLines(info.slogan, R, 21, 280, 0.02, 2).forEach((l, j) => T(cx, fTop + 182 + j * 34, l, R, 21, '#D7DEEA', { track: 0.02, align: 'c' }));
   const qs = 248;
   box({ left: 744, top: fTop + 46, width: qs, height: qs, borderRadius: 12, background: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
     <img src={`data:image/png;base64,${(await sharp(qr).flatten({ background: '#FFFFFF' }).resize(216, 216).png().toBuffer()).toString('base64')}`} width={216} height={216} />);
