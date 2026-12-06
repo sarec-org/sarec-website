@@ -17,6 +17,7 @@ import { api } from '@/components/crm/client';
 import { WechatQr } from '@/components/crm/staff/WechatQr';
 import { MpBind } from '@/components/crm/staff/MpBind';
 import { QuickActions } from '@/components/crm/staff/QuickActions';
+import { DeskOrder } from '@/components/crm/staff/DeskOrder';
 
 type S = {
   settings: { key: string; value: unknown; updated_by: string | null }[];
@@ -434,6 +435,12 @@ function Hub({ s }: { s: StaffInfo }) {
                 </div>
                 <button className={styles.btn} style={{ marginTop: 8 }} onClick={() => save('home_desk_hide', deskHide, deskHide.length ? '已保存：首页不摆这几个方块' : '已保存：首页方块都摆')}>保存</button>
               </Item>
+              {/* 1.7.5 指令 144 补充（东哥 12/5）：首页功能格按点击率每月 1 号重排；看点击数、锁定、立即重排、恢复默认（管理员） */}
+              {admin && (
+                <Item id="desk-order" title="首页功能格顺序" now="前两排固定，第 3 排起每月 1 号按上月点击数排" desc="看每一格本月、上月点了多少次；可以把某一格锁在某个位置（重排时不动），也可以立即重排或一键恢复默认顺序。（管理员）">
+                  <DeskOrder />
+                </Item>
+              )}
               <Item id="invite-card" title="“认识商会”邀请卡文案" now={inviteText.title ? `标题「${String((st.invite_card_text as Record<string, string> | null)?.title || '默认')}」` : '用默认文案'} desc="小程序里邀请卡上的标题和介绍；不能写金额。">
                 <input className={styles.input} value={inviteText.title} onChange={(e) => setInviteText({ ...inviteText, title: e.target.value })} placeholder="标题，默认：邀请你认识中美房地产商会" aria-label="邀请卡标题" />
                 <textarea className={styles.input} style={{ minHeight: 80, marginTop: 6 }} value={inviteText.intro} onChange={(e) => setInviteText({ ...inviteText, intro: e.target.value })} placeholder="一段介绍，默认用商会简介" aria-label="邀请卡介绍" />
