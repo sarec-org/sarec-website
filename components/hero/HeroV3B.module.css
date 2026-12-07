@@ -903,7 +903,7 @@
 }
 
 /* 指令 148：右侧「联系 · 微信咨询」（「我的」挪到顶上细栏，登录后才出） */
-.nav-contact { background: none; border: 0; padding: 0; cursor: pointer; color: var(--ivory-dim); font-family: var(--serif-zh); font-size: 13px; letter-spacing: 0.08em; margin-right: 22px; white-space: nowrap; }
+.nav-contact { background: none; border: 0; padding: 0; cursor: pointer; color: var(--gold-warm); font-family: var(--serif-zh); font-size: 13px; letter-spacing: 0.08em; margin-right: 22px; white-space: nowrap; }
 .nav-contact:hover { color: var(--gold-bright); }
 
 /* 769–1180（iPad / 小笔记本）：七项导航 + 右侧两项收紧成一行，不折字 */

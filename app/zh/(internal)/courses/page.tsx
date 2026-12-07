@@ -27,8 +27,8 @@ export default function CoursesPage() {
           <p className={c.lead}>商会讲座围绕美国房地产的真实项目、市场判断与风险识别。</p>
           <p className={c.lead}>即将开讲的讲座可在线报名；往期讲座的课件整理后在本页下载。</p>
           <div className={c.ctaRow}>
-            <a href="#courses-start" className={c.ctaPrimary}>看讲座安排 →</a>
-            <a href="#past" className={c.ctaGhost}>往期课件下载</a>
+            <a href="#past" className={c.ctaPrimary}>下载往期课件 →</a>
+            <a href="#courses-start" className={c.ctaGhost}>看讲座安排</a>
           </div>
         </div>
       </section>

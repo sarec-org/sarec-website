@@ -213,6 +213,21 @@ export default async function Recap({ params }: { params: { slug: string } }) {
         {!photos.length && !recap && !e.video_url && !docs.length && <p className={st.empty}>这场活动的照片和回顾整理好后会放在这里。</p>}
       </div>
 
+      {!next && (
+        <section className={st.band} aria-label="更多活动">
+          <div className={st.bandRow}>
+            <div>
+              <p className={st.ebSm}>NEXT · 下一场</p>
+              <p className={st.bandTitle}>新一期活动即将公布</p>
+              <p className={st.bandText}>会员可参加全部活动和讲座；也可以先看看往期活动和课件。</p>
+            </div>
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+              <Link href="/zh/join" className={st.btn}>加入商会 →</Link>
+              <Link href="/zh/courses" className={st.btnGhost}>讲座与课件</Link>
+            </div>
+          </div>
+        </section>
+      )}
       {next && (
         <section className={st.band} aria-label="下一场活动">
           <div className={st.bandRow}>

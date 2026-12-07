@@ -4,6 +4,7 @@ import { createPageMetadata } from '@/lib/seo';
 import { contactCopy, partnerNetwork } from '@/lib/sitePagesCopy';
 import styles from './contact.module.css';
 import { AgentChat } from '@/components/agent/AgentChat';
+import { ContactQuick } from '@/components/layout/NavExtras';
 
 export const metadata: Metadata = createPageMetadata({
   title: '联系 SAREC｜中美房地产商会',
@@ -80,6 +81,8 @@ export default function ContactPage() {
             都可以从这里开始。
           </p>
           <p className={styles.lead}>我们 1 个工作日内回复。</p>
+          {/* 指令 148 审查意见：电话、邮箱、微信放在最上面，不用往下找 */}
+          <ContactQuick />
         </div>
       </section>
 

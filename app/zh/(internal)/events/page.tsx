@@ -326,7 +326,7 @@ export default function EventsPage() {
               <h3 className={styles.typeH3}>美国实地考察</h3>
               <p className={styles.typeBody}>
                 <Link href="#us-project-tours" className={styles.inlineLink}>
-                  详见下一区块 →
+                  看美国实地考察 →
                 </Link>
               </p>
             </article>
@@ -433,9 +433,8 @@ export default function EventsPage() {
                 <li>优先实地考察名额</li>
               </ul>
               <p className={styles.registerBody}>
-                详见 →{' '}
                 <Link href="/zh/membership" className={styles.inlineLink}>
-                  /zh/membership
+                  查看会员权益 →
                 </Link>
               </p>
             </div>

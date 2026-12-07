@@ -174,3 +174,12 @@
 @media (max-width: 768px) {
   .shell.shell { padding: 1.5rem 1rem 7rem; }
 }
+
+/* 审查意见：工种不做小程序式宫格——直角细线文字格，不折字；「全部工种和服务」改成文字链接样子 */
+.shell.shell .tile { white-space: nowrap; word-break: keep-all; font-weight: 400; min-height: 52px; }
+.shell.shell .tileAll { border: 0; background: transparent; color: var(--gold); text-decoration: underline; text-underline-offset: 4px; flex-direction: row; gap: 6px; justify-content: flex-start; padding-left: 0.2rem; }
+.shell.shell .tileAll > span, .shell.shell .tileAllCount { font-size: 0.95rem; color: var(--gold); }
+@media (max-width: 768px) {
+  .shell.shell .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .shell.shell .tileAll { grid-column: 1 / -1; min-height: 44px; }
+}

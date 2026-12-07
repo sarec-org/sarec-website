@@ -77,7 +77,7 @@ async function seriesFields(s: Staff, b: EventInput): Promise<Record<string, unk
   const { seriesReady, seriesIdForTitle } = await import('@/lib/courses');
   if (!(await seriesReady())) return {};
   const out: Record<string, unknown> = {};
-  if (b.seriesTitle !== undefined) out.series_id = await seriesIdForTitle(str(b.seriesTitle, 60), s.name);
+  // 先查「第几讲」，填错了不新建系列
   if (b.seriesNo !== undefined) {
     const v = b.seriesNo as unknown;
     if (v == null || v === '') out.series_no = null;
@@ -87,6 +87,7 @@ async function seriesFields(s: Staff, b: EventInput): Promise<Record<string, unk
       out.series_no = n;
     }
   }
+  if (b.seriesTitle !== undefined) out.series_id = await seriesIdForTitle(str(b.seriesTitle, 60), s.name);
   if (out.series_id === null) out.series_no = null;
   return out;
 }

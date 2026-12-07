@@ -148,7 +148,7 @@ export function CoursesView() {
           <div className={`${s.wrap} ${s.section}`}>
             <p className={s.eb}>往期讲座与课件 · ARCHIVE</p>
             <h2 id="c-past" className={s.h2}>往期讲座与课件</h2>
-            <p className={s.lede}>每场讲座的课件整理好后放在这里，点「下载课件」打开 PDF。标注「会员专享」的，登录会员账号后下载。</p>
+            <p className={s.lede}>每场讲座的课件整理好后放在这里，点「下载课件」打开 PDF。{data.past.some((p) => p.docs.some((x) => x.membersOnly)) ? '标注「会员专享」的，登录会员账号后下载。' : ''}</p>
             <div className={s.list}>
               {data.past.map((p) => (
                 <div key={p.eventSlug} className={`${s.row} ${s.rowNoThumb}`}>

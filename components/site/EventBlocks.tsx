@@ -24,7 +24,35 @@ const place = (e: Ev) => [e.locationName, e.address].filter(Boolean).join(' · '
 export function HomeUpcoming() {
   const d = useJson<{ events: Ev[] }>('/api/v1/events');
   const list = d ? d.events.filter((e) => !e.ended).slice(0, 2) : [];
-  if (!list.length) return null;
+  // 审查意见：没有近期活动时不让这一条消失——改出最近一场往期（看回顾 / 下载课件）
+  const past = useJson<{ events: Ev[] }>(d && !list.length ? '/api/v1/events?past=1' : null);
+  const lec = useJson<{ lectures: Lecture[] }>(d && !list.length ? '/api/v1/docs/lectures' : null);
+  if (!list.length) {
+    const last = past ? past.events[0] : null;
+    if (!last) return null;
+    const l = lec ? lec.lectures.find((x) => x.eventSlug === last.slug) : null;
+    const doc = l?.status === 'ready' ? l.docs[0] : null;
+    return (
+      <section className={s.strip} aria-labelledby="home-recent">
+        <div className={s.wrap}>
+          <div className={s.stripRow}>
+            <div>
+              <p id="home-recent" className={s.stripLabel}>最近一场 · RECENT</p>
+              <BigDate startsAt={last.startsAt} tz={last.timezone} small />
+            </div>
+            <div>
+              <h3 className={s.evTitle}>{last.title}</h3>
+              <p className={s.evMeta}>新一期活动即将公布 · 点右上角「联系 · 微信咨询」加商会微信，开放报名第一时间通知</p>
+            </div>
+            <div className={s.acts}>
+              {doc && <SlidesButton slug={doc.slug} solid />}
+              <Link href={`/zh/e/${last.slug}/recap`} className={s.btn}>看回顾</Link>
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
   return (
     <section className={s.strip} aria-labelledby="home-upcoming">
       <div className={s.wrap}>
@@ -100,9 +128,8 @@ export function EventsPast() {
             const l = by.get(e.slug);
             const doc = l?.status === 'ready' ? l.docs[0] : null;
             return (
-              <div key={e.slug} className={s.row}>
+              <div key={e.slug} className={`${s.row} ${s.rowNoThumb}`}>
                 <span className={s.rowDate}>{dateParts(e.startsAt, e.timezone).ymd}</span>
-                <div className={s.thumb} style={e.coverUrl ? { backgroundImage: `url(${e.coverUrl})` } : { backgroundImage: 'url(/images/la/la-skyline-marquee.jpg)' }} aria-hidden="true" />
                 <div>
                   <Link href={`/zh/e/${e.slug}/recap`} className={s.rowTitle}>{e.title}</Link>
                   <p className={s.rowSub}>{[e.locationName, e.photoCount ? `现场照片 ${e.photoCount} 张` : null].filter(Boolean).join(' · ')}</p>
@@ -111,7 +138,7 @@ export function EventsPast() {
                   {doc ? (
                     <>
                       <span className={s.rowInfo}>课件 · {doc.pageCount} 页{doc.membersOnly ? ' · 会员专享' : ''}</span>
-                      <SlidesButton slug={doc.slug} />
+                      <SlidesButton slug={doc.slug} solid />
                     </>
                   ) : (
                     <Link href={`/zh/e/${e.slug}/recap`} className={`${s.btn} ${s.btnSm}`}>看回顾</Link>

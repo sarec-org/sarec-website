@@ -99,3 +99,15 @@ function ContactSheet({ onClose }: { onClose: () => void }) {
     </div>
   );
 }
+
+/** 联系页最上面一行：电话、邮箱、微信咨询（指令 148 审查意见） */
+export function ContactQuick() {
+  const tel = site.phone.replace(/[^\d+]/g, '');
+  return (
+    <div className={s.quick}>
+      <a href={`tel:${tel}`} className={s.quickItem}><span>电话</span>{site.phone}</a>
+      <a href={`mailto:${site.email}`} className={s.quickItem}><span>邮箱</span>{site.email}</a>
+      <ContactButton className={s.quickBtn} label="微信咨询 · 扫码加商会微信" />
+    </div>
+  );
+}
