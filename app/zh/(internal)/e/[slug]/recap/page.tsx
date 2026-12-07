@@ -1,5 +1,6 @@
 /**
  * 1.3.1 G5：网站活动回顾页（每场活动一页）——/zh/e/<slug>/recap
+ * 指令 148：改回网站样式（整屏首图、直角照片墙、细线分区，recap.module.css），不公开报名 / 到场人数，加「本场课件」下载。
  * 照片墙（从小程序相册同步，只显示已发布的）+ 视频（YouTube 嵌入；视频号给链接）+ 回顾文字（后台审核发布过的回顾）+ 下一场报名入口。
  * 结构化标记完整（Event + ImageGallery + Article + 面包屑），让搜索和 AI 能抓到。
  */
@@ -8,6 +9,9 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getPool } from '@/lib/db/client';
 import { SITE_URL } from '@/lib/seo';
+import { eventSlidesState } from '@/lib/docs/lectures';
+import { SlidesButton } from '@/components/site/shared';
+import st from './recap.module.css';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,7 +48,30 @@ async function load(slug: string) {
     `SELECT slug, title, starts_at, timezone, location_name FROM events
       WHERE is_listed AND event_status = 'scheduled' AND starts_at > now() ORDER BY starts_at LIMIT 1`
   );
-  return { e, photos, recap: rc[0]?.text ?? null, next: next[0] ?? null };
+  // 指令 148：本场已公开的课件（讲座才有；没有就不出这一块）
+  const slides = await eventSlidesState(e.slug, null).catch(() => ({ isLecture: false, slides: null }));
+  const docs = slides.slides && 'docs' in slides.slides ? slides.slides.docs : [];
+  return { e, photos, recap: noCounts(rc[0]?.text ?? null), next: next[0] ?? null, docs };
+}
+
+/**
+ * 指令 148（东哥：评价 / 回顾页不公开人数）：回顾正文里带人数的句子（「本场共 21 人报名，16 人到场」这类）不在官网显示。
+ * 只在显示时去掉，后台原文不动。
+ */
+function noCounts(text: string | null): string | null {
+  if (!text) return text;
+  const out = text
+    .split(/\n/)
+    .map((line) =>
+      line
+        .split(/(?<=[。！？!?；;])/)
+        .filter((sen) => !(/\d/.test(sen) && /(报名|到场|签到|参加|出席|来了|人次|位朋友|位嘉宾|名额)/.test(sen)))
+        .join('')
+    )
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return out || null;
 }
 
 const fmt = (d: Date, tz: string) =>
@@ -72,9 +99,10 @@ export async function generateMetadata({ params }: { params: { slug: string } })
 export default async function Recap({ params }: { params: { slug: string } }) {
   const d = await load(decodeURIComponent(params.slug));
   if (!d) notFound();
-  const { e, photos, recap, next } = d;
+  const { e, photos, recap, next, docs } = d;
   const url = `${SITE_URL}/zh/e/${e.slug}/recap`;
   const yt = youtubeId(e.video_url);
+  const heroImg = e.cover_url ?? photos[0]?.url ?? '/images/la/la-skyline-marquee.jpg';
   const jsonLd = [
     {
       '@context': 'https://schema.org',
@@ -109,67 +137,109 @@ export default async function Recap({ params }: { params: { slug: string } }) {
   ].filter(Boolean);
 
   return (
-    <main style={{ maxWidth: 1080, margin: '0 auto', padding: '96px 20px 64px', color: '#F2EAD6' }}>
+    <main className={st.page}>
       {/* eslint-disable-next-line react/no-danger */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
-      <p style={{ color: '#C9A567', letterSpacing: 3, fontSize: 14, margin: 0 }}>活动回顾 · RECAP</p>
-      <h1 style={{ fontFamily: "'Songti SC','Noto Serif SC',serif", fontSize: 'clamp(28px, 5vw, 44px)', lineHeight: 1.25, margin: '12px 0 8px' }}>{e.title}</h1>
-      <p style={{ opacity: 0.75, margin: 0 }}>{fmt(e.starts_at, e.timezone)}{e.location_name ? ` · ${e.location_name}` : ''}</p>
-
-      {photos.length > 0 && (
-        <section aria-label="现场照片" style={{ marginTop: 32 }}>
-          <h2 style={{ fontSize: 22, borderLeft: '3px solid #C9A567', paddingLeft: 10 }}>现场照片（{photos.length} 张）</h2>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 8, marginTop: 12 }}>
-            {photos.map((p, i) => (
-              <a key={p.url} href={p.url} target="_blank" rel="noopener noreferrer" style={{ display: 'block', aspectRatio: '4 / 3', overflow: 'hidden', borderRadius: 8, background: '#0B1A28' }}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={p.thumb_url} alt={`${e.title} 现场照片 ${i + 1}`} loading={i < 6 ? 'eager' : 'lazy'} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-              </a>
-            ))}
-          </div>
-          <p style={{ fontSize: 14, opacity: 0.7 }}>
-            <Link href={`/zh/album/${encodeURIComponent(e.slug)}`} style={{ color: '#C9A567' }}>打开完整相册 ›</Link>
-          </p>
-        </section>
-      )}
-
-      {e.video_url && (
-        <section aria-label="活动视频" style={{ marginTop: 32 }}>
-          <h2 style={{ fontSize: 22, borderLeft: '3px solid #C9A567', paddingLeft: 10 }}>活动视频</h2>
-          {yt ? (
-            <div style={{ position: 'relative', paddingTop: '56.25%', marginTop: 12, borderRadius: 12, overflow: 'hidden' }}>
-              <iframe src={`https://www.youtube.com/embed/${yt}`} title={`${e.title} 活动视频`} allow="accelerometer; encrypted-media; picture-in-picture" allowFullScreen style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0 }} />
-            </div>
-          ) : (
-            <p><a href={e.video_url} target="_blank" rel="noopener noreferrer" style={{ color: '#C9A567' }}>在视频号观看 ›</a></p>
-          )}
-        </section>
-      )}
-
-      {recap && (
-        <section aria-label="回顾" style={{ marginTop: 32 }}>
-          <h2 style={{ fontSize: 22, borderLeft: '3px solid #C9A567', paddingLeft: 10 }}>内容回顾</h2>
-          {recap.split(/\n{2,}/).map((para, i) => <p key={i} style={{ lineHeight: 1.85, opacity: 0.9 }}>{para}</p>)}
-        </section>
-      )}
-
-      {!photos.length && !recap && !e.video_url && <p style={{ marginTop: 32, opacity: 0.8 }}>这场活动的照片和回顾整理好后会放在这里。</p>}
-
-      <section aria-label="下一场" style={{ marginTop: 40, padding: 24, borderRadius: 16, background: 'rgba(201,165,103,0.1)', border: '1px solid rgba(201,165,103,0.4)' }}>
-        {next ? (
-          <>
-            <p style={{ color: '#C9A567', margin: 0, fontSize: 14 }}>下一场活动</p>
-            <p style={{ fontSize: 22, margin: '6px 0' }}>{next.title}</p>
-            <p style={{ opacity: 0.8, margin: '0 0 12px' }}>{fmt(next.starts_at, next.timezone)}{next.location_name ? ` · ${next.location_name}` : ''}</p>
-            <Link href={`/zh/e/${encodeURIComponent(next.slug)}`} style={{ display: 'inline-block', padding: '10px 22px', borderRadius: 8, background: '#C9A567', color: '#0F1F33', fontWeight: 700, textDecoration: 'none' }}>报名下一场</Link>
-          </>
-        ) : (
-          <>
-            <p style={{ fontSize: 20, margin: '0 0 8px' }}>下一场活动即将公布</p>
-            <Link href="/zh/events" style={{ color: '#C9A567' }}>看看活动日历 ›</Link>
-          </>
-        )}
+      <section className={st.hero} aria-label="活动回顾">
+        <div className={st.heroImg} style={{ backgroundImage: `url(${heroImg})` }} aria-hidden="true" />
+        <div className={st.heroShade} aria-hidden="true" />
+        <div className={st.heroInner}>
+          <Link href="/zh/events#past" className={st.back}>‹ 往期活动</Link>
+          <p className={st.eb}>RECAP · 活动回顾</p>
+          <h1 className={st.title}>{e.title}</h1>
+          <p className={st.meta}>{fmt(e.starts_at, e.timezone)}{e.location_name ? ` · ${e.location_name}` : ''}</p>
+        </div>
       </section>
+
+      <div className={st.wrap}>
+        {docs.length > 0 && (
+          <section className={st.section} aria-labelledby="recap-slides">
+            <p className={st.ebSm}>SLIDES · 本场课件</p>
+            <h2 id="recap-slides" className={st.h2}>本场课件</h2>
+            <ul className={st.docs}>
+              {docs.map((doc) => (
+                <li key={doc.slug}>
+                  <span className={st.docTitle}>{doc.title}</span>
+                  <span className={st.docInfo}>PDF · {doc.pageCount} 页{doc.membersOnly ? ' · 会员专享' : ''}</span>
+                  <SlidesButton slug={doc.slug} solid />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {photos.length > 0 && (
+          <section className={st.section} aria-labelledby="recap-photos">
+            <p className={st.ebSm}>PHOTOS · 现场照片</p>
+            <h2 id="recap-photos" className={st.h2}>现场照片</h2>
+            <div className={st.grid}>
+              {photos.map((p, i) => (
+                <a key={p.url} href={p.url} target="_blank" rel="noopener noreferrer" className={st.photo}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={p.thumb_url} alt={`${e.title} 现场照片 ${i + 1}`} loading={i < 6 ? 'eager' : 'lazy'} />
+                </a>
+              ))}
+            </div>
+            <p className={st.more}>
+              <Link href={`/zh/album/${encodeURIComponent(e.slug)}`}>打开完整相册 →</Link>
+            </p>
+          </section>
+        )}
+
+        {e.video_url && (
+          <section className={st.section} aria-labelledby="recap-video">
+            <p className={st.ebSm}>VIDEO · 活动视频</p>
+            <h2 id="recap-video" className={st.h2}>活动视频</h2>
+            {yt ? (
+              <div className={st.video}>
+                <iframe src={`https://www.youtube.com/embed/${yt}`} title={`${e.title} 活动视频`} allow="accelerometer; encrypted-media; picture-in-picture" allowFullScreen />
+              </div>
+            ) : (
+              <p className={st.more}><a href={e.video_url} target="_blank" rel="noopener noreferrer">在视频号观看 →</a></p>
+            )}
+          </section>
+        )}
+
+        {recap && (
+          <section className={st.section} aria-labelledby="recap-text">
+            <p className={st.ebSm}>NOTES · 内容回顾</p>
+            <h2 id="recap-text" className={st.h2}>内容回顾</h2>
+            <div className={st.text}>
+              {recap.split(/\n{2,}|\n/).map((para, i) => <p key={i}>{para}</p>)}
+            </div>
+          </section>
+        )}
+
+        {!photos.length && !recap && !e.video_url && !docs.length && <p className={st.empty}>这场活动的照片和回顾整理好后会放在这里。</p>}
+      </div>
+
+      {!next && (
+        <section className={st.band} aria-label="更多活动">
+          <div className={st.bandRow}>
+            <div>
+              <p className={st.ebSm}>NEXT · 下一场</p>
+              <p className={st.bandTitle}>新一期活动即将公布</p>
+              <p className={st.bandText}>会员可参加全部活动和讲座；也可以先看看往期活动和课件。</p>
+            </div>
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+              <Link href="/zh/join" className={st.btn}>加入商会 →</Link>
+              <Link href="/zh/courses" className={st.btnGhost}>讲座与课件</Link>
+            </div>
+          </div>
+        </section>
+      )}
+      {next && (
+        <section className={st.band} aria-label="下一场活动">
+          <div className={st.bandRow}>
+            <div>
+              <p className={st.ebSm}>NEXT · 下一场</p>
+              <p className={st.bandTitle}>{next.title}</p>
+              <p className={st.bandText}>{fmt(next.starts_at, next.timezone)}{next.location_name ? ` · ${next.location_name}` : ''}</p>
+            </div>
+            <Link href={`/zh/e/${encodeURIComponent(next.slug)}`} className={st.btn}>报名下一场 →</Link>
+          </div>
+        </section>
+      )}
     </main>
   );
 }

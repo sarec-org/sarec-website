@@ -14,6 +14,7 @@ import {
 import type { Expertise, MemberProfile, MemberUnit } from '@/lib/cms/types';
 import styles from './members.module.css';
 import { MembersHero } from './MembersHero';
+import { WebDirectory } from '@/components/site/WebDirectory';
 
 /**
  * 会员风采总入口 —— /zh/members。
@@ -316,6 +317,9 @@ export default function MembersPage() {
           </div>
         </section>
       ) : null}
+
+      {/* 指令 148：会员企业名录（只出本人同意在官网展示的；没有就整块不出） */}
+      <WebDirectory />
 
       {/* ④ 人物风采(摘要卡片;全文在专访页) */}
       {hasProfiles ? (

@@ -157,8 +157,12 @@ export function withSessionCookie(res: NextResponse, token: string): NextRespons
     path: '/',
     maxAge: SESSION_DAYS * 24 * 3600
   });
+  // 指令 148：官网顶上细栏的「我的」只在登录后出现。会话 cookie 是 httpOnly 读不到，另给一个不含任何身份信息的标记（值只是 1）
+  res.cookies.set(LOGGED_IN_FLAG, '1', { httpOnly: false, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/', maxAge: SESSION_DAYS * 24 * 3600 });
   return res;
 }
+/** 官网「我的」显示标记（不是凭证；只决定要不要显示入口） */
+export const LOGGED_IN_FLAG = 'sarec_li';
 
 export function siteUrl(req: Request): string {
   const env = process.env.NEXT_PUBLIC_SITE_URL;

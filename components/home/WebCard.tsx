@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import s from '@/components/crm/crm.module.css';
 import { api } from '@/components/crm/client';
-import { trackWeb } from './HomeDesk';
+import { trackWeb } from './webShared';
 
 type Status = { label: string; isMember: boolean; tierName: string | null; endDate: string | null; expired: boolean };
 type Card = {

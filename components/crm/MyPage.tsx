@@ -53,9 +53,15 @@ export function MyPage() {
 
   const load = useCallback(async () => {
     const r = await api<Me>('/api/v1/me');
-    if (!r.ok) return r.status === 401 ? setNeedLogin(true) : setErr(r.message);
+    if (!r.ok) {
+      // 指令 148：会话失效时顺手清掉官网「我的」显示标记
+      if (r.status === 401) document.cookie = 'sarec_li=; Max-Age=0; path=/';
+      return r.status === 401 ? setNeedLogin(true) : setErr(r.message);
+    }
     setNeedLogin(false);
     setD(r.data);
+    // 指令 148：老会话（标记出现之前登录的）进一次「我的」后，官网顶上细栏也显示「我的」
+    document.cookie = `sarec_li=1; Max-Age=${60 * 86400}; path=/; SameSite=Lax`;
     try {
       const lo = localStorage.getItem('sarec:lastOrder');
       setLastOrder(lo && r.data.orders.some((o) => o.order_no === lo && o.status === 'pending_payment') ? lo : null);

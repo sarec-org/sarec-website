@@ -341,21 +341,21 @@
   }
 }
 
-/* 1.2：“我的”入口（登录 / 我的报名 / 名片），手机版由底部三栏和菜单承担 */
-.meLink { color: var(--ivory-dim); font-size: 13px; letter-spacing: 0.08em; text-decoration: none; margin-right: 18px; }
-.meLink:hover { color: var(--gold-bright); }
+/* 指令 148：右侧「联系 · 微信咨询」（「我的」挪到顶上细栏，登录后才出） */
+.contactLink { background: none; border: 0; cursor: pointer; color: var(--gold-warm); font-family: var(--serif-zh); font-size: 13px; letter-spacing: 0.08em; margin-right: 22px; padding: 0; white-space: nowrap; }
+.contactLink:hover { color: var(--gold-bright); }
 
-
-/* 769–1100：导航收紧成一行，不折字；“我的”保留 */
-.brand, .navMenu a, .cta, .meLink { white-space: nowrap; }
-@media (min-width: 769px) and (max-width: 1100px) {
+/* 769–1180：七项导航 + 右侧两项收紧成一行，不折字 */
+.brand, .navMenu a, .cta, .contactLink { white-space: nowrap; }
+@media (min-width: 769px) and (max-width: 1180px) {
   .nav { padding: 16px 28px; gap: 16px; }
   .brandMark { font-size: 22px; letter-spacing: 0.16em; }
-  .navMenu { gap: 22px; font-size: 13px; }
+  .navMenu { gap: 20px; font-size: 13px; }
   .cta { padding: 9px 14px; font-size: 12.5px; }
-  .meLink { margin-right: 14px; font-size: 12.5px; }
+  .contactLink { margin-right: 14px; font-size: 12.5px; }
 }
-@media (min-width: 769px) and (max-width: 940px) {
+@media (min-width: 769px) and (max-width: 980px) {
   .brandSub { display: none; }
-  .navMenu { gap: 14px; font-size: 12.5px; }
+  .navMenu { gap: 13px; font-size: 12.5px; }
+  .contactLink { display: none; }
 }

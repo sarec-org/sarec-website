@@ -18,7 +18,7 @@ import { formatEventTime } from '@/components/cms/EventMeta';
 import type { EventItem, NewsCategory, NewsItem } from '@/lib/cms/types';
 import styles from './events.module.css';
 import { EventsHero } from './EventsHero';
-import { OpenEventsSection } from '@/components/home/HomeDesk';
+import { EventsPast, EventsUpcoming } from '@/components/site/EventBlocks';
 
 export const metadata: Metadata = createPageMetadata({
   title: 'SAREC 新闻与活动｜中美房地产商会',
@@ -193,8 +193,9 @@ export default function EventsPage() {
       {/* E01 — Cinematic Hero(LA skyline 全屏 + 文字 overlay)*/}
       <EventsHero />
 
-      {/* 1.2：数据库里可在线报名的活动（和小程序同一份） */}
-      <OpenEventsSection />
+      {/* 指令 148：后台的近期活动（可在线报名）和往期活动（回顾、课件下载），网站样式；没有就不出 */}
+      <EventsUpcoming />
+      <EventsPast />
 
       {/* 页内锚点条(无强制 Tab) */}
       {anchors.length > 0 ? (
@@ -325,7 +326,7 @@ export default function EventsPage() {
               <h3 className={styles.typeH3}>美国实地考察</h3>
               <p className={styles.typeBody}>
                 <Link href="#us-project-tours" className={styles.inlineLink}>
-                  详见下一区块 →
+                  看美国实地考察 →
                 </Link>
               </p>
             </article>
@@ -432,9 +433,8 @@ export default function EventsPage() {
                 <li>优先实地考察名额</li>
               </ul>
               <p className={styles.registerBody}>
-                详见 →{' '}
                 <Link href="/zh/membership" className={styles.inlineLink}>
-                  /zh/membership
+                  查看会员权益 →
                 </Link>
               </p>
             </div>

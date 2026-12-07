@@ -22,8 +22,8 @@
 import Link from 'next/link';
 import styles from './HeroV3B.module.css';
 import { MobileNav } from '@/components/layout/MobileNav';
-import { HeroDeskCard } from '@/components/home/HomeDesk';
-import { JobsMenuItem } from '@/components/jobs/JobsMenuItem';
+import { SITE_NAV } from '@/components/layout/siteNav';
+import { ContactButton, MeLink } from '@/components/layout/NavExtras';
 
 const cx = (...keys: Array<string | false | null | undefined>) =>
   keys
@@ -295,7 +295,10 @@ export function HeroV3B() {
           </span>
           <span>Sino-American Real Estate Chamber</span>
         </div>
-        <div className={styles.right} />
+        <div className={styles.right}>
+          {/* 指令 148：「我的」只在登录后出现在这条细栏 */}
+          <MeLink />
+        </div>
       </div>
 
       {/* Nav */}
@@ -305,31 +308,14 @@ export function HeroV3B() {
           <span className={styles.sub}>中美房地产商会</span>
         </Link>
         <ul className={styles['nav-menu']}>
-          <li>
-            <Link href="/zh/about">关于</Link>
-          </li>
-          <li>
-            <Link href="/zh/services">服务</Link>
-          </li>
-          <li>
-            <Link href="/zh/projects">会员项目</Link>
-          </li>
-          <li>
-            <Link href="/zh/research">研究</Link>
-          </li>
-          <li>
-            <Link href="/zh/events">新闻与活动</Link>
-          </li>
-          <li>
-            <Link href="/zh/members">会员风采</Link>
-          </li>
-          {/* D12（11/20 东哥同意）：只追加一项，跟开关走 */}
-          <JobsMenuItem />
+          {SITE_NAV.map((item) => (
+            <li key={item.href}>
+              <Link href={item.href}>{item.label}</Link>
+            </li>
+          ))}
         </ul>
         <div style={{ display: 'flex', alignItems: 'center' }}>
-          <Link href="/zh/me" className={styles['nav-me']}>
-            我的
-          </Link>
+          <ContactButton className={styles['nav-contact']} />
           <Link href="/zh/join" className={styles['nav-cta']}>
             加入商会
           </Link>
@@ -366,8 +352,8 @@ export function HeroV3B() {
         </p>
 
         <div className={styles['cta-row']}>
-          <Link href="/zh/join" className={styles['cta-primary']}>
-            <span>加入商会</span>
+          <Link href="/zh/contact" className={styles['cta-primary']}>
+            <span>预约 30 分钟沟通</span>
             <svg width="18" height="12" viewBox="0 0 18 12" fill="none">
               <path
                 d="M1 6h15m0 0L11 1m5 5L11 11"
@@ -377,14 +363,11 @@ export function HeroV3B() {
               />
             </svg>
           </Link>
-          <Link href="/zh/contact?intent=consult#inquiry-form" className={styles['cta-ghost']}>
-            找商会谈项目
+          <Link href="/zh/about" className={styles['cta-ghost']}>
+            了解 SAREC
           </Link>
         </div>
       </div>
-
-      {/* 1.2 首屏办事区：大图右侧叠“最近一场 · 一键报名”卡（≥ 1180px 显示；登录过的人显示他的报名和签到码） */}
-      <HeroDeskCard />
 
       {/* Bottom strip */}
       <div className={styles['bottom-strip']}>

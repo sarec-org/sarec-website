@@ -5,18 +5,11 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import styles from './InternalNav.module.css';
 import { MobileNav } from './MobileNav';
-import { JobsMenuItem } from '@/components/jobs/JobsMenuItem';
+import { SITE_NAV } from './siteNav';
+import { ContactButton, MeLink } from './NavExtras';
 
-// CMS V2 PR-2 最终导航:一级项直接表达用户意图,右侧独立行动按钮 [加入商会]。
-// 与 HeroV3B / MobileNav 三处保持完全一致,顺序不变。
-const MENU = [
-  { label: '关于', href: '/zh/about' },
-  { label: '服务', href: '/zh/services' },
-  { label: '会员项目', href: '/zh/projects' },
-  { label: '研究', href: '/zh/research' },
-  { label: '新闻与活动', href: '/zh/events' },
-  { label: '会员风采', href: '/zh/members' }
-] as const;
+// 一级导航（指令 148）：和 HeroV3B / MobileNav 共用 siteNav.ts；右侧「联系 · 微信咨询」+ 行动按钮 [加入商会]。
+const MENU = SITE_NAV;
 
 export function InternalNav() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -48,7 +41,10 @@ export function InternalNav() {
             </span>
             <span>Sino-American Real Estate Chamber</span>
           </div>
-          <div className={styles.utilBarRight} />
+          <div className={styles.utilBarRight}>
+            {/* 指令 148：「我的」只在登录后出现在这条细栏 */}
+            <MeLink />
+          </div>
         </div>
 
         {/* Main nav */}
@@ -69,8 +65,6 @@ export function InternalNav() {
                 </Link>
               </li>
             ))}
-            {/* D12（11/20 东哥同意）：只追加一项，跟开关走 */}
-            <JobsMenuItem activeClassName={styles.navItemActive} />
           </ul>
 
           <div className={styles.navRight}>
@@ -88,9 +82,7 @@ export function InternalNav() {
               <span />
               <span />
             </button>
-            <Link href="/zh/me" className={styles.meLink} onClick={close}>
-              我的
-            </Link>
+            <ContactButton className={styles.contactLink} />
             <Link href="/zh/join" className={styles.cta} onClick={close}>
               加入商会
             </Link>
@@ -128,7 +120,6 @@ export function InternalNav() {
               </Link>
             </li>
           ))}
-          <JobsMenuItem activeClassName={styles.navItemActive} onClick={close} />
         </ul>
       </aside>
     </>

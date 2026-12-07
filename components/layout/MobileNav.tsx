@@ -15,7 +15,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ViewportLockScript } from '@/components/sections/research/ViewportLockScript';
 import styles from './MobileNav.module.css';
-import { JobsMenuItem } from '@/components/jobs/JobsMenuItem';
+import { ContactButton, MeLink } from './NavExtras';
 
 type SubLink = { label: string; href: string };
 type NavItem = { label: string; href: string; children?: SubLink[] };
@@ -46,6 +46,8 @@ const NAV: NavItem[] = [
   },
   { label: '会员项目', href: '/zh/projects' },
   { label: '研究', href: '/zh/research' },
+  // 指令 148：新增「课程」（讲座与课程）。顺序和 siteNav.ts 一致
+  { label: '课程', href: '/zh/courses' },
   {
     label: '新闻与活动',
     href: '/zh/events',
@@ -153,8 +155,6 @@ export function MobileNav({ variant = 'overlay' }: { variant?: 'overlay' | 'head
                 </Link>
               </li>
             ))}
-            {/* D12（11/20 东哥同意）：只追加一项，跟开关走 */}
-            <JobsMenuItem linkClassName={styles.scrollLink} activeClassName={styles.scrollLinkActive} />
           </ul>
           <span className={styles.scrollFade} aria-hidden="true" />
         </div>
@@ -238,7 +238,6 @@ export function MobileNav({ variant = 'overlay' }: { variant?: 'overlay' | 'head
                 </li>
               );
             })}
-            <JobsMenuItem liClassName={styles.drawerItem} rowClassName={styles.drawerRow} linkClassName={styles.drawerLink} activeClassName={styles.drawerLinkActive} onClick={close} />
           </ul>
 
           {/* 辅助:联系(不参与一级结构 / 不高亮) */}
@@ -252,6 +251,13 @@ export function MobileNav({ variant = 'overlay' }: { variant?: 'overlay' | 'head
                   </Link>
                 </li>
               ))}
+              {/* 指令 148：微信咨询（商会微信二维码 + 电话）、登录后的「我的」 */}
+              <li>
+                <ContactButton className={styles.auxButton} label="微信咨询 · 电话" />
+              </li>
+              <li>
+                <MeLink className={styles.auxLink} />
+              </li>
               <li>
                 <a href="mailto:info@sinoamericanrec.org" className={styles.auxLink} onClick={close}>
                   info@sinoamericanrec.org

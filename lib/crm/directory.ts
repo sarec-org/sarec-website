@@ -149,6 +149,37 @@ export async function listDirectory(opts: { category?: string | null; q?: string
   };
 }
 
+let webOk: boolean | null = null;
+/** 0070 跑过没有（member_directory.web_visible） */
+export async function webVisibleReady(): Promise<boolean> {
+  if (webOk) return true;
+  if (!(await directoryReady())) return false;
+  try {
+    const { rows } = await getPool().query<{ ok: boolean }>(
+      `SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'member_directory' AND column_name = 'web_visible') AS ok`
+    );
+    webOk = !!rows[0]?.ok;
+  } catch {
+    webOk = false;
+  }
+  return webOk;
+}
+
+/** 官网「会员企业名录」（指令 148）：和小程序同样的上架条件，另外只出本人同意在官网展示的（web_visible）。没有就是空数组。 */
+export async function listWebDirectory(): Promise<{ items: DirItem[]; note: string }> {
+  if (!(await webVisibleReady())) return { items: [], note: DIVIDE_NOTE };
+  const { rows } = await getPool().query<{ id: string; company: string; logo: string | null; tagline: string | null; category: string; areas: string[]; pinned: boolean }>(
+    `SELECT d.id, d.company, coalesce(d.logo_url, m.logo_url) AS logo, d.tagline, d.category, d.areas, d.pinned
+       FROM member_directory d JOIN member_cards m ON m.contact_id = d.contact_id
+      WHERE ${PUBLIC_WHERE} AND d.web_visible
+      ORDER BY d.pinned DESC, d.sort_order, d.first_listed_at NULLS LAST, d.company LIMIT 300`
+  );
+  return {
+    items: rows.map((r) => ({ id: r.id, company: r.company, logoUrl: r.logo, tagline: r.tagline, category: r.category, categoryLabel: catLabel(r.category), areas: r.areas ?? [], pinned: r.pinned })),
+    note: DIVIDE_NOTE
+  };
+}
+
 export async function directoryDetail(id: string) {
   await needReady();
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new CrmError('not_found', '这家公司的介绍已经下线了');
@@ -178,6 +209,7 @@ export async function directoryDetail(id: string) {
 type EntryRow = {
   id: string; contact_id: string; company: string; logo_url: string | null; tagline: string | null; category: string; areas: string[]; license_no: string | null;
   status: string; hidden_reason: string | null; sec_status: string | null; pinned: boolean; sort_order: number; submitted_at: Date; reviewed_at: Date | null; reviewed_by: string | null; first_listed_at: Date | null;
+  web_visible?: boolean; // 0070：本人同意在官网展示（迁移前没有这一列）
 };
 async function entryOf(contactId: string): Promise<EntryRow | null> {
   const { rows } = await getPool().query<EntryRow>(`SELECT * FROM member_directory WHERE contact_id = $1`, [contactId]);
@@ -254,6 +286,17 @@ export async function saveMyDirectory(contactId: string, b: Record<string, unkno
   const card = await cardOf(contactId);
   if (!card) throw new CrmError('bad_request', '先做一张电子名片（联系人就是你的名片），再来登记');
   if (card.hidden_at) throw new CrmError('bad_request', '你的名片现在是下架状态，名录里没法显示联系人；请联系商会工作人员');
+
+  // 指令 148（迁移 0070）：本人同意 / 不同意在官网展示。现在的小程序不发这个操作，留给以后的登记页用
+  if (b.op === 'web_visible') {
+    const e = await entryOf(contactId);
+    if (!e) throw new CrmError('not_found', '还没有登记');
+    if (!(await webVisibleReady())) throw new CrmError('not_ready', '官网展示还没开通，请过几天再来');
+    const v = b.webVisible === true;
+    await pool.query(`UPDATE member_directory SET web_visible = $2, updated_at = now() WHERE id = $1`, [e.id, v]);
+    await audit(pool, `self:${contactId}`, 'directory_web_visible', 'member_directory', e.id, { before: { web_visible: e.web_visible === true }, after: { web_visible: v } });
+    return { message: v ? '已同意在商会官网展示（上架后显示）' : '已取消，商会官网不再显示', mine: await myDirectory(contactId) };
+  }
 
   if (b.op === 'withdraw') {
     const e = await entryOf(contactId);
@@ -349,6 +392,8 @@ export async function staffDirectory() {
       logoUrl: r.logo_url ?? r.card_logo, pendingLogo: pend.get(`dir_logo:${r.contact_id}`) ?? null,
       contact: { name: nameOf(r.name), title: r.title, token: r.token, cardHidden: r.card_hidden }, member: r.member,
       // 上架了但对外看不到的原因（会籍过期 / 名片下架）
+      // 指令 148：本人是否同意在官网展示（只读；由本人在登记页勾选，工作人员不能代勾）
+      webVisible: r.web_visible === true,
       invisible: r.status === 'listed' && (!r.member || r.card_hidden) ? (!r.member ? '会籍已过期，暂时不显示' : '名片已下架，暂时不显示') : null
     }))
   };

@@ -80,8 +80,22 @@ export function EventForm({ initial, onSaved }: { initial?: Ev; onSaved: (r: { i
     videoUrl: String(initial?.video_url ?? ''),
     fee: initial?.fee_cents ? String(Number(initial.fee_cents) / 100) : '0',
     topicTags: (initial?.topic_tags as string[]) ?? [],
-    listed: initial ? initial.is_listed !== false : true
+    listed: initial ? initial.is_listed !== false : true,
+    // 指令 148：系列课（属于哪个系列 · 第几讲）；系列名在下面读到候选后带出
+    seriesTitle: '',
+    seriesNo: initial?.series_no == null ? '' : String(initial.series_no)
   });
+  // 指令 148：系列候选（迁移 0070 之前 ready = false，这两项不显示）
+  const [series, setSeries] = useState<{ ready: boolean; list: { id: string; title: string }[] }>({ ready: false, list: [] });
+  useEffect(() => {
+    api<{ ready: boolean; series: { id: string; title: string }[] }>('/api/v1/staff/series').then((r) => {
+      if (!r.ok) return;
+      setSeries({ ready: r.data.ready, list: r.data.series });
+      const cur = initial?.series_id ? r.data.series.find((x) => x.id === initial.series_id) : null;
+      if (cur) setF((p) => ({ ...p, seriesTitle: p.seriesTitle || cur.title }));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initial?.id]);
   const [busy, setBusy] = useState(false);
   // 1.3 M：活动类型 → 自动生成筹备清单（只在新建时）
   const [prep, setPrep] = useState('lecture');
@@ -136,7 +150,8 @@ export function EventForm({ initial, onSaved }: { initial?: Ev; onSaved: (r: { i
       ...(initial ? { videoUrl: f.videoUrl } : {}),
       feeCents: Math.round(Number(f.fee || 0) * 100),
       topicTags: f.topicTags,
-      listed: f.listed
+      listed: f.listed,
+      ...(series.ready ? { seriesTitle: f.seriesTitle, seriesNo: f.seriesTitle.trim() && f.seriesNo !== '' ? Number(f.seriesNo) : null } : {})
     };
     const r = initial
       ? await api<{ id: string }>(`/api/v1/staff/events/${initial.id}`, { method: 'PATCH', body: payload })
@@ -231,6 +246,19 @@ export function EventForm({ initial, onSaved }: { initial?: Ev; onSaved: (r: { i
           <input id="ev-cover" type="file" accept="image/*" style={{ position: 'absolute', width: 1, height: 1, opacity: 0, overflow: 'hidden' }} onChange={(e) => setCover(e.target.files?.[0] ?? null)} />
         </label>
       </div>
+      {series.ready && (
+        <div className={styles.field}>
+          <label className={styles.label} htmlFor="ev-seriesTitle">属于哪个系列（选填；官网「课程」页按系列排。填一个新名字就新建系列）</label>
+          <input id="ev-seriesTitle" className={styles.input} list="ev-series-list" value={f.seriesTitle} placeholder="不属于系列就空着" onChange={(e) => set('seriesTitle', e.target.value)} />
+          <datalist id="ev-series-list">{series.list.map((x) => <option key={x.id} value={x.title} />)}</datalist>
+          {f.seriesTitle.trim() && (
+            <>
+              <label className={styles.label} htmlFor="ev-seriesNo">第几讲</label>
+              <input id="ev-seriesNo" className={styles.input} type="number" min={1} max={99} inputMode="numeric" value={f.seriesNo} onChange={(e) => set('seriesNo', e.target.value)} />
+            </>
+          )}
+        </div>
+      )}
       {input('fee', '费用（美元，0 = 免费）', 'number', { min: 0, step: '0.01', inputMode: 'decimal' })}
       <div className={styles.field}>
         <span className={styles.label}>活动主题（决定报名时优先问哪些题）</span>
