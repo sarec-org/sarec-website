@@ -6,6 +6,7 @@
  */
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { site } from '@/lib/content';
 import s from './NavExtras.module.css';
 
@@ -38,7 +39,8 @@ export function ContactButton({ className, label = '联系 · 微信咨询', onO
       <button type="button" className={className ?? s.contact} onClick={() => { onOpen?.(); setOpen(true); }} aria-haspopup="dialog">
         {label}
       </button>
-      {open && <ContactSheet onClose={() => setOpen(false)} />}
+      {/* 挂到 body 上：在手机抽屉里点开时不被抽屉框住 */}
+      {open && typeof document !== 'undefined' && createPortal(<ContactSheet onClose={() => setOpen(false)} />, document.body)}
     </>
   );
 }
