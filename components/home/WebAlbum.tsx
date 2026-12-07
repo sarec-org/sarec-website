@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import s from '@/components/crm/crm.module.css';
 import d from './desk.module.css';
-import { WechatSheet, dayLabel, trackWeb } from './HomeDesk';
+import { WechatSheet, dayLabel, trackWeb } from './webShared';
 
 type Data = {
   event: { slug: string; title: string; startsAt: string; recap: string | null; published: boolean };

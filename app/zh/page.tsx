@@ -10,14 +10,9 @@ import { H08ResearchPreview, type ResearchCard } from '@/components/sections/H08
 import { H09FAQ } from '@/components/sections/H09FAQ';
 import { H10CTABanner } from '@/components/sections/H10CTABanner';
 import { SiteFooter } from '@/components/layout/SiteFooter';
-import { MobileNav } from '@/components/layout/MobileNav';
-import { HomeEventsAndAgent, MobileDesk, MobileTabBar, type FeedItem } from '@/components/home/HomeDesk';
-import desk from '@/components/home/desk.module.css';
-import { contentResearchList } from '@/lib/mpContent';
-import { AgentChat } from '@/components/agent/AgentChat';
+import { HomeUpcoming } from '@/components/site/EventBlocks';
 import { listArticles } from '@/lib/geo/content';
 import { columnLabel } from '@/lib/geo/labels';
-import { JobsSiteEntry } from '@/components/jobs/JobsSiteEntry';
 
 export const metadata: Metadata = {
   title: 'SAREC · 中美房地产商会 — 跨境地产资本与项目协作平台',
@@ -42,31 +37,14 @@ export default function HomePage() {
       href: `/zh/research/${a.slug}`
     }));
 
-  // 手机版服务台“研究与动态”：缩略图 + 标题
-  const feed: FeedItem[] = contentResearchList()
-    .items.slice(0, 4)
-    .map((c) => ({ title: c.title, href: `/zh/research/${c.slug}`, image: c.image?.src ?? null, tag: c.tag ?? '研究' }));
-
   return (
     <main>
-      {/* 1.2 手机版（≤ 768px）：状态卡 + 8 入口 + 信息流 + 底部三栏，和小程序一致 */}
-      <MobileNav variant="overlay" />
-      <MobileDesk feed={feed} />
-      {/* 手机版也能唤起 AI 助手（右下角，避开底部三栏） */}
-      <div className={desk.mobileOnly}>
-        <AgentChat variant="launcher" context={{ page: 'home' }} />
-      </div>
+      {/* H01 — Hero v3-B Final (with embedded nav)。指令 148：电脑、手机都用这一屏（恢复 11-04 好版本 5506d96），
+          小程序式的手机服务台、底部三栏、首屏报名卡、AI 助手面板、找工人横条都从首页拿掉 */}
+      <HeroV3B />
 
-      {/* H01 — Hero v3-B Final (with embedded nav)；手机版由上面的服务台代替 */}
-      <div className={desk.desktopOnly}>
-        <HeroV3B />
-      </div>
-
-      {/* 1.2 近期活动 + 商会 AI 助手（电脑版） */}
-      <HomeEventsAndAgent agent={<AgentChat variant="panel" context={{ page: 'home' }} />} />
-
-      {/* D12（11/20 东哥同意）：找工人·接活 入口，只新增这一块，跟开关走（两个都关不出） */}
-      <JobsSiteEntry />
+      {/* 指令 148：近期活动横条（网站样式）。有公开的近期活动才出，没有整条不出 */}
+      <HomeUpcoming />
 
       {/* H02–H10 — Placeholders for Phase 1 visual implementation.
           Each is a 100vh dark section with a section ID and copy stub.
@@ -90,7 +68,6 @@ export default function HomePage() {
       <H10CTABanner />
 
       <SiteFooter />
-      <MobileTabBar />
     </main>
   );
 }

@@ -67,7 +67,29 @@ export type EventInput = {
   registrationOpen?: boolean;
   listed?: boolean;
   eventStatus?: string;
+  seriesTitle?: string | null; // 指令 148：属于哪个系列（填系列名，没有就新建；空 = 不属于系列）。迁移 0070 之后才生效
+  seriesNo?: number | null; // 指令 148：第几讲（1 起）
 };
+
+/** 指令 148：系列课两项（迁移 0070 没跑时忽略，不报错） */
+async function seriesFields(s: Staff, b: EventInput): Promise<Record<string, unknown>> {
+  if (b.seriesTitle === undefined && b.seriesNo === undefined) return {};
+  const { seriesReady, seriesIdForTitle } = await import('@/lib/courses');
+  if (!(await seriesReady())) return {};
+  const out: Record<string, unknown> = {};
+  if (b.seriesTitle !== undefined) out.series_id = await seriesIdForTitle(str(b.seriesTitle, 60), s.name);
+  if (b.seriesNo !== undefined) {
+    const v = b.seriesNo as unknown;
+    if (v == null || v === '') out.series_no = null;
+    else {
+      const n = Number(v);
+      if (!Number.isInteger(n) || n < 1 || n > 99) throw new CrmError('bad_request', '第几讲请填 1 到 99 的整数');
+      out.series_no = n;
+    }
+  }
+  if (out.series_id === null) out.series_no = null;
+  return out;
+}
 
 function slugify(title: string, startsAt: Date): string {
   const d = laToday(startsAt); // 洛杉矶日期
@@ -207,7 +229,7 @@ export async function createEvent(s: Staff, b: EventInput) {
   regionGuard(s, b.region ?? '洛杉矶/橙县');
   if (b.endsAt && b.startsAt && new Date(b.endsAt).getTime() <= new Date(b.startsAt).getTime()) throw new CrmError('bad_request', '结束时间要晚于开始时间');
   if (b.checkinStartsAt && b.startsAt && new Date(b.checkinStartsAt).getTime() > new Date(b.startsAt).getTime()) throw new CrmError('bad_request', '签到开始时间不能晚于活动开始时间');
-  const f = eventFields(b, false);
+  const f = { ...eventFields(b, false), ...(await seriesFields(s, b)) };
   const slug = str(b.slug, 80).toLowerCase().replace(/[^a-z0-9-]/g, '') || slugify(f.title as string, f.starts_at as Date);
   return withTransaction(async (db) => {
     const cols = ['slug', ...Object.keys(f)];
@@ -246,7 +268,7 @@ export async function updateEvent(s: Staff, id: string, b: EventInput) {
     const { rows: r0 } = await getPool().query<{ region: string }>(`SELECT region FROM events WHERE id = $1`, [id]);
     if (r0[0]) regionGuard(s, r0[0].region);
   }
-  const f = eventFields(b, true);
+  const f = { ...eventFields(b, true), ...(await seriesFields(s, b)) };
   if (!Object.keys(f).length) throw new CrmError('bad_request', '没有要修改的内容');
   return withTransaction(async (db) => {
     const { rows: before } = await db.query(`SELECT * FROM events WHERE id = $1 FOR UPDATE`, [id]);

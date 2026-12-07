@@ -42,7 +42,7 @@ export function Followup({ token }: { token: string }) {
   );
 
   return (
-    <div className={`${s.page} ${j.work}`}>
+    <div className={`${s.page} ${j.shell} ${j.work}`}>
       <p className={s.eyebrow}>找工人 · 接活儿</p>
       <h1 className={s.h1}>问你三个小问题</h1>
       {err && <div className={s.error}>{err}</div>}

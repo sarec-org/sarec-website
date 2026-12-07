@@ -3,6 +3,7 @@ import { ContactInquiryForm } from './contact-inquiry-form';
 import { createPageMetadata } from '@/lib/seo';
 import { contactCopy, partnerNetwork } from '@/lib/sitePagesCopy';
 import styles from './contact.module.css';
+import { AgentChat } from '@/components/agent/AgentChat';
 
 export const metadata: Metadata = createPageMetadata({
   title: '联系 SAREC｜中美房地产商会',
@@ -255,6 +256,8 @@ export default function ContactPage() {
           </div>
         </div>
       </section>
+      {/* 指令 148：商会 AI 助手从首页挪到联系页（右下角唤起，网站原有组件） */}
+      <AgentChat variant="launcher" context={{ page: 'home' }} />
     </main>
   );
 }

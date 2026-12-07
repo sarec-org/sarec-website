@@ -38,7 +38,7 @@ export function ProxyConfirm({ token }: { token: string }) {
       </div>
     );
   return (
-    <div className={`${s.page} ${j.work}`}>
+    <div className={`${s.page} ${j.shell} ${j.work}`}>
       <p className={s.eyebrow}>找工人 · 接活儿</p>
       <h1 className={s.h1}>确认你的接活儿资料</h1>
       {err && <div className={s.error}>{err}</div>}

@@ -1,0 +1,30 @@
+/* 课程页首屏和锚点条（指令 148）。只用 globals.css 变量。 */
+.hero { position: relative; min-height: calc(var(--locked-vh, 1svh) * 78); display: flex; align-items: flex-end; overflow: hidden; background: var(--ink-deepest); }
+.heroImg { position: absolute; inset: 0; background: url(/images/artgrid/services-hero-la-city.jpg) center / cover no-repeat; filter: var(--filter-editorial); }
+/* 审查意见：首屏字压在亮楼上看不清——从左往右由深到浅压暗 */
+.heroShade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(2, 6, 16, 0.9) 0%, rgba(2, 6, 16, 0.66) 45%, rgba(2, 6, 16, 0.2) 100%), linear-gradient(180deg, rgba(2, 6, 16, 0) 60%, rgba(2, 6, 16, 0.7) 100%); }
+.heroInner { position: relative; z-index: 1; width: 100%; max-width: 1280px; padding: clamp(48px, 8vh, 96px) clamp(40px, 6vw, 96px); box-sizing: border-box; }
+.eb { font-family: var(--mono); font-size: 12px; letter-spacing: 0.32em; color: var(--gold); margin: 0 0 22px; display: flex; align-items: center; gap: 16px; }
+.eb::before { content: ''; width: 48px; height: 1px; background: var(--gold-dim); }
+.title { font-family: var(--serif-zh); font-weight: 400; font-size: var(--text-display); line-height: 1.12; color: var(--ivory); margin: 0 0 28px; }
+.lead { font-family: var(--serif-zh); font-size: 17px; line-height: 1.9; color: var(--ivory-dim); margin: 0 0 6px; max-width: 720px; }
+.ctaRow { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 36px; }
+.ctaPrimary, .ctaGhost { display: inline-flex; align-items: center; min-height: 54px; padding: 0 30px; font-family: var(--serif-zh); font-size: 15px; letter-spacing: 0.06em; text-decoration: none; border: 1px solid var(--gold); white-space: nowrap; }
+.ctaPrimary { background: var(--gold); color: var(--ink-deepest); }
+.ctaPrimary:hover { background: var(--gold-warm); }
+.ctaGhost { color: var(--ivory); border-color: var(--ivory-faint); }
+.ctaGhost:hover { border-color: var(--ivory); }
+.anchorBar { background: var(--ink-deepest); border-top: 1px solid var(--gold-dim); border-bottom: 1px solid var(--line-3); }
+.anchorInner { max-width: 1400px; margin: 0 auto; padding: 16px clamp(24px, 6vw, 96px); display: flex; gap: clamp(20px, 3vw, 44px); flex-wrap: wrap; }
+.anchorInner a { font-family: var(--serif-zh); font-size: 13px; letter-spacing: 0.16em; color: var(--ivory-mute); text-decoration: none; }
+.anchorInner a:hover { color: var(--gold-bright); }
+@media (max-width: 768px) {
+  .hero { min-height: calc(var(--locked-vh, 1svh) * 70); }
+  .heroShade { background: linear-gradient(180deg, rgba(2, 6, 16, 0.55) 0%, rgba(2, 6, 16, 0.72) 50%, rgba(2, 6, 16, 0.92) 100%); }
+  .heroInner { padding: 120px 22px 44px; }
+  .title { font-size: 44px; }
+  .lead { font-size: 15.5px; }
+  .ctaRow { flex-direction: column; }
+  .ctaPrimary, .ctaGhost { justify-content: center; }
+  .anchorInner { padding: 14px 22px; gap: 22px; }
+}

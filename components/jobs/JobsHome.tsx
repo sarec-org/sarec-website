@@ -150,21 +150,21 @@ export function JobsHome() {
         const showFind = meta.switches.find || meta.staffPreview;
         const showWork = meta.switches.work || meta.staffPreview;
         return (
-          <>
+          // 指令 148：电脑上两栏并排（网站样式），手机上上下排
+          <div className={showFind && showWork ? j.homeGrid : undefined}>
             {showFind && (
-              <>
+              <div>
                 {!meta.switches.find && <p className={j.staffOnly}>仅工作人员可见：「找工人／施工队」开关未开</p>}
                 <FindPanel meta={meta} />
-              </>
+              </div>
             )}
-            {showFind && showWork && <div className={j.gap} aria-hidden />}
             {showWork && (
-              <>
+              <div>
                 {!meta.switches.work && <p className={j.staffOnly}>仅工作人员可见：「我要接活儿」开关未开</p>}
                 <WorkPanel meta={meta} />
-              </>
+              </div>
             )}
-          </>
+          </div>
         );
       }}
     </JobsShell>

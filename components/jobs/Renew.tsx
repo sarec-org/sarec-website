@@ -23,7 +23,7 @@ export function Renew({ id }: { id: string }) {
     setDone(r.data.post);
   }
   return (
-    <div className={`${s.page} ${j.find}`}>
+    <div className={`${s.page} ${j.shell} ${j.find}`}>
       <p className={s.eyebrow}>找工人／施工队</p>
       <h1 className={s.h1}>{done ? '续好了' : '续期活儿'}</h1>
       {done ? (

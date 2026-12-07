@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { JobsFooterLink } from '@/components/jobs/JobsFooterLink';
 
 export function SiteFooter() {
   return (
@@ -104,6 +105,12 @@ export function SiteFooter() {
                 活动与考察
               </Link>
             </li>
+            <li>
+              <Link href="/zh/courses" className="hover:text-[var(--gold)] transition-colors">
+                讲座与课程
+              </Link>
+            </li>
+            <JobsFooterLink className="hover:text-[var(--gold)] transition-colors" />
           </ul>
         </div>
 

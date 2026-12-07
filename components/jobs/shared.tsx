@@ -66,7 +66,7 @@ export function JobsShell({
   noStaffLine?: boolean;
 }) {
   const { meta, error, loading, reload } = useMeta();
-  const cls = `${s.page} ${side === 'find' ? j.find : side === 'work' ? j.work : ''}`;
+  const cls = `${s.page} ${j.shell} ${side === 'find' ? j.find : side === 'work' ? j.work : ''}`; // 指令 148：j.shell = 网站样式（宽版、直角）
   if (loading) return <div className={cls}><p className={s.muted}>正在加载…</p></div>;
   if (!meta) {
     return (

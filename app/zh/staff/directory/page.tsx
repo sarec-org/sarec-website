@@ -11,7 +11,7 @@ import { Lightbox, Toast } from '@/components/crm/staff/ugcShared';
 
 type Item = {
   id: string; company: string; tagline: string | null; categoryLabel: string; areas: string[]; licenseNo: string | null;
-  status: 'pending' | 'listed' | 'hidden'; statusLabel: string; hiddenReason: string | null; secStatus: string | null;
+  status: 'pending' | 'listed' | 'hidden'; statusLabel: string; webVisible?: boolean; hiddenReason: string | null; secStatus: string | null;
   pinned: boolean; sortOrder: number; submittedAt: string; reviewedBy: string | null; logoUrl: string | null; pendingLogo: string | null;
   contact: { name: string; title: string | null; token: string | null; cardHidden: boolean }; member: boolean; invisible: string | null;
 };
@@ -83,6 +83,8 @@ function Directory() {
                     <p style={{ margin: '0.2rem 0' }}>{it.tagline}</p>
                     <p className={styles.small} style={{ margin: 0 }}>
                       {it.categoryLabel} · 服务地区：{it.areas.join('、') || '没填'} · 执照号：{it.licenseNo || '没填'} · 排序 {it.sortOrder}
+                      {/* 指令 148：官网只显示本人同意的；本人在登记页勾选，这里只看不改 */}
+                      {' · '}官网展示：{it.webVisible ? '本人已同意' : '本人未同意（官网不显示）'}
                     </p>
                     <p className={styles.small} style={{ margin: 0 }}>
                       联系人：{it.contact.name}{it.contact.title ? `（${it.contact.title}）` : ''}{it.contact.token ? <> · <a href={`/zh/card/${it.contact.token}`} target="_blank" rel="noreferrer">看名片</a></> : ''}
