@@ -94,6 +94,10 @@
 
 * { box-sizing: border-box; }
 
+/* 指令 151：导航固定在顶上后，点页内锚点（#past 等）跳过去时标题不被导航挡住 */
+html { scroll-padding-top: 140px; }
+@media (max-width: 768px) { html { scroll-padding-top: 116px; } }
+
 html, body {
   margin: 0;
   padding: 0;
