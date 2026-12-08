@@ -109,6 +109,7 @@ export function ContactQuick() {
     <div className={s.quick}>
       <a href={`tel:${tel}`} className={s.quickItem}><span>电话</span>{site.phone}</a>
       <a href={`mailto:${site.email}`} className={s.quickItem}><span>邮箱</span>{site.email}</a>
+      <a href={`https://maps.google.com/?q=${encodeURIComponent(site.address)}`} target="_blank" rel="noopener noreferrer" className={s.quickItem}><span>地址</span>{site.address}</a>
       <ContactButton className={s.quickBtn} label="微信咨询 · 扫码加商会微信" />
     </div>
   );

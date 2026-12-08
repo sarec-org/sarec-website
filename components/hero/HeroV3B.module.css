@@ -920,3 +920,14 @@
   .nav-menu { gap: 13px; font-size: 12.5px; }
   .nav-contact { display: none; }
 }
+
+/* 指令 151：往下滑时导航固定在顶上（变窄、深色底），不消失、不挡正文 */
+:global(html[data-nav-pinned]) .nav {
+  position: fixed;
+  top: 0;
+  z-index: 120;
+  padding: 12px 64px;
+  background: rgba(2, 6, 16, 0.92);
+  border-bottom: 1px solid var(--line-2);
+  animation: none;
+}
