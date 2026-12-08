@@ -102,7 +102,9 @@ html, body {
   font-family: var(--sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  /* 指令 151：hidden 会让内页 sticky 导航在部分浏览器里失效；clip 一样防横向滚动，但不破坏 sticky */
   overflow-x: hidden;
+  overflow-x: clip;
 }
 
 a {

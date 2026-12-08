@@ -24,6 +24,7 @@ import styles from './HeroV3B.module.css';
 import { MobileNav } from '@/components/layout/MobileNav';
 import { SITE_NAV } from '@/components/layout/siteNav';
 import { ContactButton, MeLink } from '@/components/layout/NavExtras';
+import { NavPin } from './NavPin';
 
 const cx = (...keys: Array<string | false | null | undefined>) =>
   keys
@@ -301,7 +302,8 @@ export function HeroV3B() {
         </div>
       </div>
 
-      {/* Nav */}
+      {/* Nav（指令 151：滑动后固定在顶上） */}
+      <NavPin />
       <nav className={styles.nav}>
         <Link href="/zh" className={styles.brand}>
           <span className={styles.mark}>SAREC</span>

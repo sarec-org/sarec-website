@@ -3,6 +3,8 @@ export const site = {
   fullName: '中美房地产商会',
   phone: '+1（626）658-6066',
   email: 'info@sinoamericanrec.org',
+  // 指令 150：商会对外地址（东哥 11/26 定）
+  address: '500 S Hacienda Blvd, City of Industry, CA 91745',
   location: 'Los Angeles, California',
   positioning: '跨境地产项目协作与资源整合平台',
   positioningDetail:
