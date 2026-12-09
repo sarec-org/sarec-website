@@ -1,5 +1,6 @@
 import type { MetadataRoute } from 'next';
 import { SITE_URL } from '@/lib/seo';
+import { getPool } from '@/lib/db/client';
 import { listArticles } from '@/lib/geo/content';
 import {
   listEvents,
@@ -65,7 +66,31 @@ function priorityFor(route: string): number {
   return 0.7;
 }
 
-export default function sitemap(): MetadataRoute.Sitemap {
+// 指令 160：活动回顾页从数据库实时取（后台一发布就进 sitemap，不用重新部署）
+export const dynamic = 'force-dynamic';
+
+/**
+ * 指令 160：已发布的活动回顾页（/zh/e/<slug>/recap）。只收：活动公开（is_listed）、没取消、回顾已审核发布。
+ * lastModified 用回顾的发布时间（可靠的内容日期）。数据库连不上就不收这一组，sitemap 其他部分照常。
+ */
+async function recapEntries(): Promise<MetadataRoute.Sitemap> {
+  try {
+    const { rows } = await getPool().query<{ slug: string; published_at: Date | null }>(
+      `SELECT e.slug, r.published_at FROM event_recaps r JOIN events e ON e.id = r.event_id
+        WHERE r.status = 'published' AND e.is_listed AND e.event_status <> 'cancelled' ORDER BY e.starts_at DESC LIMIT 500`
+    );
+    return rows.map((r) => ({
+      url: `${SITE_URL}/zh/e/${encodeURIComponent(r.slug)}/recap`,
+      ...(r.published_at ? { lastModified: new Date(r.published_at) } : {}),
+      changeFrequency: 'monthly' as const,
+      priority: 0.7
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticEntries: MetadataRoute.Sitemap = staticRoutes.map((route) => ({
     url: `${SITE_URL}${route}`,
     changeFrequency: 'weekly',
@@ -118,7 +143,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ...geoEntries,
     ...newsEntries,
     ...eventEntries,
-    ...projectEntries
+    ...projectEntries,
+    ...(await recapEntries())
     // GEO · J：会员档案（/zh/members/units/、/zh/members/profiles/）已在 robots.txt 隔离，
     // 不再列入 sitemap，避免「sitemap 收录但 robots 禁止」的冲突。
   ];

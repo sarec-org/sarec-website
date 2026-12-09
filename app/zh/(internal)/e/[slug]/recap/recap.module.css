@@ -28,6 +28,8 @@
 
 .text { max-width: 760px; border-top: 1px solid var(--line-3); padding-top: 24px; }
 .text p { font-size: 16px; line-height: 1.95; color: var(--ivory-dim); margin: 0 0 16px; }
+/* 指令 160「本场要点」：沿用正文样式（.text），只去掉列表默认的圆点和缩进 */
+.points { list-style: none; margin: 0; padding-left: 0; padding-right: 0; padding-bottom: 0; }
 
 .docs { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line-3); }
 .docs li { display: grid; grid-template-columns: 1fr auto auto; gap: 24px; align-items: center; padding: 22px 0; border-bottom: 1px solid var(--line-2); }

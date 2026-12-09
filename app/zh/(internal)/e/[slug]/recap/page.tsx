@@ -3,12 +3,16 @@
  * 指令 148：改回网站样式（整屏首图、直角照片墙、细线分区，recap.module.css），不公开报名 / 到场人数，加「本场课件」下载。
  * 照片墙（从小程序相册同步，只显示已发布的）+ 视频（YouTube 嵌入；视频号给链接）+ 回顾文字（后台审核发布过的回顾）+ 下一场报名入口。
  * 结构化标记完整（Event + ImageGallery + Article + 面包屑），让搜索和 AI 能抓到。
+ * 指令 160（回顾做成 GEO 重点）：独立标题 / 描述（活动名、日期、地点、主讲人、主题关键词）；Event、Article 补齐字段；
+ * 正文上方加「本场要点」（后台改过用改过的，没改从回顾正文按规则抽，不调 AI；lib/recap/highlights.ts）；
+ * 公开文字一律去掉人数、名额、电话、费用。已发布回顾的页面进 sitemap（app/sitemap.ts）。
  */
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getPool } from '@/lib/db/client';
-import { SITE_URL } from '@/lib/seo';
+import { DEFAULT_OG_IMAGE, SITE_NAME, SITE_URL } from '@/lib/seo';
+import { cityFrom, clip, keywordsFrom, postalAddress, publicText, recapHighlights, speakersFrom, stripCounts } from '@/lib/recap/highlights';
 import { eventSlidesState } from '@/lib/docs/lectures';
 import { SlidesButton } from '@/components/site/shared';
 import st from './recap.module.css';
@@ -18,16 +22,18 @@ export const dynamic = 'force-dynamic';
 type Ev = {
   id: string; slug: string; title: string; summary: string | null; starts_at: Date; ends_at: Date | null; timezone: string;
   location_name: string | null; address: string | null; cover_url: string | null; video_url: string | null; album_published_at: Date | null; event_status: string;
+  topic_tags: string[] | null;
 };
+type Rc = { text: string | null; highlights: string[] | null; published_at: Date | null };
 
 async function load(slug: string) {
   const pool = getPool();
   const { rows } = await pool.query<Ev>(
-    `SELECT id, slug, title, summary, starts_at, ends_at, timezone, location_name, address, cover_url, video_url, album_published_at, event_status
+    `SELECT id, slug, title, summary, starts_at, ends_at, timezone, location_name, address, cover_url, video_url, album_published_at, event_status, topic_tags
        FROM events WHERE slug = $1 AND is_listed AND event_status <> 'cancelled'`,
     [slug]
   ).catch(async () => pool.query<Ev>(
-    `SELECT id, slug, title, summary, starts_at, ends_at, timezone, location_name, address, cover_url, NULL AS video_url, album_published_at, event_status
+    `SELECT id, slug, title, summary, starts_at, ends_at, timezone, location_name, address, cover_url, NULL AS video_url, album_published_at, event_status, NULL::text[] AS topic_tags
        FROM events WHERE slug = $1 AND is_listed AND event_status <> 'cancelled'`,
     [slug]
   ));
@@ -40,10 +46,19 @@ async function load(slug: string) {
       ORDER BY sort_order, created_at LIMIT 60`,
     [e.id]
   );
-  const { rows: rc } = await pool.query<{ text: string | null }>(
-    `SELECT recap_draft AS text FROM event_recaps WHERE event_id = $1 AND status = 'published'`,
+  // 0071 没跑之前没有 highlights 这一列：退回不带它的查询（要点照样自动抽）
+  const { rows: rc } = await pool.query<Rc>(
+    `SELECT recap_draft AS text, highlights, published_at FROM event_recaps WHERE event_id = $1 AND status = 'published'`,
     [e.id]
-  ).catch(() => ({ rows: [] as { text: string | null }[] }));
+  ).catch(() => pool.query<Rc>(
+    `SELECT recap_draft AS text, NULL::text[] AS highlights, published_at FROM event_recaps WHERE event_id = $1 AND status = 'published'`,
+    [e.id]
+  )).catch(() => ({ rows: [] as Rc[] }));
+  // 主讲人：后台「嘉宾」里标「主讲」的（表没有就当没有）
+  const { rows: guests } = await pool.query<{ name: string; tag: string }>(
+    `SELECT name, tag FROM event_guests WHERE event_kind = 'event' AND event_id = $1 ORDER BY sort, created_at`,
+    [e.id]
+  ).catch(() => ({ rows: [] as { name: string; tag: string }[] }));
   const { rows: next } = await pool.query<{ slug: string; title: string; starts_at: Date; timezone: string; location_name: string | null }>(
     `SELECT slug, title, starts_at, timezone, location_name FROM events
       WHERE is_listed AND event_status = 'scheduled' AND starts_at > now() ORDER BY starts_at LIMIT 1`
@@ -51,28 +66,32 @@ async function load(slug: string) {
   // 指令 148：本场已公开的课件（讲座才有；没有就不出这一块）
   const slides = await eventSlidesState(e.slug, null).catch(() => ({ isLecture: false, slides: null }));
   const docs = slides.slides && 'docs' in slides.slides ? slides.slides.docs : [];
-  return { e, photos, recap: noCounts(rc[0]?.text ?? null), next: next[0] ?? null, docs };
+  const recap = stripCounts(rc[0]?.text ?? null);
+  const points = rc[0] ? recapHighlights(rc[0].highlights, rc[0].text, e.summary).items : [];
+  const speakers = speakersFrom(guests, e.summary);
+  const keywords = keywordsFrom(e.title, e.topic_tags, e.summary);
+  return { e, photos, recap, points, speakers, keywords, publishedAt: rc[0]?.published_at ?? null, next: next[0] ?? null, docs };
 }
 
-/**
- * 指令 148（东哥：评价 / 回顾页不公开人数）：回顾正文里带人数的句子（「本场共 21 人报名，16 人到场」这类）不在官网显示。
- * 只在显示时去掉，后台原文不动。
- */
-function noCounts(text: string | null): string | null {
-  if (!text) return text;
-  const out = text
-    .split(/\n/)
-    .map((line) =>
-      line
-        .split(/(?<=[。！？!?；;])/)
-        .filter((sen) => !(/\d/.test(sen) && /(报名|到场|签到|参加|出席|来了|人次|位朋友|位嘉宾|名额)/.test(sen)))
-        .join('')
-    )
-    .join('\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-  return out || null;
+type Loaded = NonNullable<Awaited<ReturnType<typeof load>>>;
+
+const ymd = (d: Date, tz: string) =>
+  new Intl.DateTimeFormat('zh-CN', { timeZone: tz || 'America/Los_Angeles', year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(d));
+
+/** 指令 160：每页独立的标题和描述——活动名、日期、地点、主讲人、主题关键词、本场要点；不含人数 / 名额 / 电话 / 费用。 */
+function seoText(d: Loaded) {
+  const { e, speakers, keywords, points, recap } = d;
+  const date = ymd(e.starts_at, e.timezone);
+  const city = cityFrom(e.address);
+  const place = [e.location_name, city].filter(Boolean).join('，');
+  const title = `${e.title}｜${date}${city ? ` ${city}` : ''} 活动回顾${speakers.length ? ` · 主讲 ${speakers.join('、')}` : ''}｜${SITE_NAME}`;
+  const lead = `${date}，${SITE_NAME}${place ? `在${place}` : ''}举办「${e.title}」${speakers.length ? `，主讲：${speakers.join('、')}` : ''}。`;
+  const topic = keywords.length ? `主题：${keywords.join('、')}。` : '';
+  const body = points.length ? `本场要点：${points.join('')}` : publicText(recap) || publicText(e.summary);
+  return { title, description: clip(`${lead}${topic}${body}`, 160), date, city };
 }
+
+// 指令 148（东哥：评价 / 回顾页不公开人数）：回顾正文里带人数的句子不在官网显示——规则搬到 lib/recap/highlights.ts 的 stripCounts，原样不变。
 
 const fmt = (d: Date, tz: string) =>
   new Intl.DateTimeFormat('zh-CN', { timeZone: tz || 'America/Los_Angeles', year: 'numeric', month: 'long', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(d));
@@ -86,43 +105,74 @@ function youtubeId(u: string | null): string | null {
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
   const d = await load(decodeURIComponent(params.slug));
   if (!d) return { title: '活动回顾｜SAREC 中美房地产商会' };
-  const desc = (d.e.summary ?? d.recap ?? '').replace(/\s+/g, ' ').slice(0, 150) || `${d.e.title} 活动回顾：现场照片与内容摘要。`;
+  const { title, description } = seoText(d);
   const img = d.photos[0]?.url ?? d.e.cover_url ?? `${SITE_URL}/images/la/la-skyline-marquee.jpg`;
+  const url = `${SITE_URL}/zh/e/${d.e.slug}/recap`;
   return {
-    title: `${d.e.title} · 活动回顾｜SAREC 中美房地产商会`,
-    description: desc,
-    alternates: { canonical: `${SITE_URL}/zh/e/${d.e.slug}/recap` },
-    openGraph: { title: `${d.e.title} · 活动回顾`, description: desc, images: [img], type: 'article', url: `${SITE_URL}/zh/e/${d.e.slug}/recap` }
+    title,
+    description,
+    keywords: d.keywords,
+    alternates: { canonical: url },
+    openGraph: {
+      title: `${d.e.title} · 活动回顾`, description, images: [img], type: 'article', url, siteName: SITE_NAME, locale: 'zh_CN',
+      ...(d.publishedAt ? { publishedTime: new Date(d.publishedAt).toISOString() } : {})
+    }
   };
 }
 
 export default async function Recap({ params }: { params: { slug: string } }) {
   const d = await load(decodeURIComponent(params.slug));
   if (!d) notFound();
-  const { e, photos, recap, next, docs } = d;
+  const { e, photos, recap, next, docs, points, speakers, keywords } = d;
   const url = `${SITE_URL}/zh/e/${e.slug}/recap`;
+  const seo = seoText(d);
+  const evDesc = clip(publicText(e.summary) || (points.length ? points.join('') : publicText(recap)) || `${e.title} 活动回顾`, 300);
+  const images = photos.length ? photos.slice(0, 5).map((p) => p.url) : [e.cover_url ?? DEFAULT_OG_IMAGE];
+  const org = { '@type': 'Organization', name: SITE_NAME, url: SITE_URL };
+  const published = new Date(d.publishedAt ?? e.ends_at ?? e.starts_at).toISOString();
   const yt = youtubeId(e.video_url);
   const heroImg = e.cover_url ?? photos[0]?.url ?? '/images/la/la-skyline-marquee.jpg';
   const jsonLd = [
     {
       '@context': 'https://schema.org',
       '@type': 'Event',
+      '@id': `${url}#event`,
       name: e.title,
-      description: e.summary ?? undefined,
+      description: evDesc,
       startDate: new Date(e.starts_at).toISOString(),
       endDate: e.ends_at ? new Date(e.ends_at).toISOString() : undefined,
       eventStatus: 'https://schema.org/EventScheduled',
       eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
-      location: { '@type': 'Place', name: e.location_name ?? 'SAREC', address: e.address ?? undefined },
-      organizer: { '@type': 'Organization', name: 'SAREC 中美房地产商会', url: SITE_URL },
-      image: photos.slice(0, 5).map((p) => p.url),
+      location: { '@type': 'Place', name: e.location_name ?? 'SAREC', address: postalAddress(e.address) },
+      organizer: org,
+      performer: speakers.length ? speakers.map((n) => ({ '@type': 'Person', name: n })) : undefined,
+      about: keywords.map((k) => ({ '@type': 'Thing', name: k })),
+      inLanguage: 'zh-CN',
+      image: images,
       url
     },
     photos.length
       ? { '@context': 'https://schema.org', '@type': 'ImageGallery', name: `${e.title} 现场照片`, url, image: photos.map((p) => ({ '@type': 'ImageObject', contentUrl: p.url, thumbnailUrl: p.thumb_url })) }
       : null,
     recap
-      ? { '@context': 'https://schema.org', '@type': 'Article', headline: `${e.title} · 活动回顾`, articleBody: recap, datePublished: new Date(e.ends_at ?? e.starts_at).toISOString(), author: { '@type': 'Organization', name: 'SAREC 中美房地产商会' }, publisher: { '@type': 'Organization', name: 'SAREC 中美房地产商会' }, mainEntityOfPage: url, image: photos[0]?.url }
+      ? {
+          '@context': 'https://schema.org',
+          '@type': 'Article',
+          '@id': `${url}#article`,
+          headline: clip(`${e.title} · 活动回顾`, 110),
+          description: seo.description,
+          abstract: points.length ? points.join('') : undefined,
+          articleBody: recap,
+          keywords: keywords.join(','),
+          datePublished: published,
+          dateModified: published,
+          author: org,
+          publisher: { ...org, logo: { '@type': 'ImageObject', url: `${SITE_URL}/brand/sarec-logo.png` } },
+          mainEntityOfPage: { '@type': 'WebPage', '@id': url },
+          about: { '@id': `${url}#event` },
+          inLanguage: 'zh-CN',
+          image: images
+        }
       : null,
     yt ? { '@context': 'https://schema.org', '@type': 'VideoObject', name: `${e.title} 活动视频`, embedUrl: `https://www.youtube.com/embed/${yt}`, thumbnailUrl: `https://i.ytimg.com/vi/${yt}/hqdefault.jpg`, uploadDate: new Date(e.ends_at ?? e.starts_at).toISOString(), description: e.summary ?? e.title } : null,
     {
@@ -152,6 +202,16 @@ export default async function Recap({ params }: { params: { slug: string } }) {
       </section>
 
       <div className={st.wrap}>
+        {points.length > 0 && (
+          <section className={st.section} aria-labelledby="recap-points">
+            <p className={st.ebSm}>KEY POINTS · 本场要点</p>
+            <h2 id="recap-points" className={st.h2}>本场要点</h2>
+            <ul className={`${st.text} ${st.points}`}>
+              {points.map((t, i) => <li key={i}><p>{t}</p></li>)}
+            </ul>
+          </section>
+        )}
+
         {docs.length > 0 && (
           <section className={st.section} aria-labelledby="recap-slides">
             <p className={st.ebSm}>SLIDES · 本场课件</p>
@@ -210,7 +270,7 @@ export default async function Recap({ params }: { params: { slug: string } }) {
           </section>
         )}
 
-        {!photos.length && !recap && !e.video_url && !docs.length && <p className={st.empty}>这场活动的照片和回顾整理好后会放在这里。</p>}
+        {!photos.length && !recap && !e.video_url && !docs.length && !points.length && <p className={st.empty}>这场活动的照片和回顾整理好后会放在这里。</p>}
       </div>
 
       {!next && (
