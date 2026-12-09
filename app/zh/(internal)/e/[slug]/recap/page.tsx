@@ -83,11 +83,13 @@ function seoText(d: Loaded) {
   const { e, speakers, keywords, points, recap } = d;
   const date = ymd(e.starts_at, e.timezone);
   const city = cityFrom(e.address);
-  const place = [e.location_name, city].filter(Boolean).join('，');
+  // 场地名本身是地址、或就是「SAREC 商会」这类时只写城市，避免「在 SAREC 商会举办…SAREC 商会」重复
+  const loc = (e.location_name ?? '').trim();
+  const place = city ? (loc && !loc.includes(city) && !/SAREC|商会/.test(loc) ? `${loc}（${city}）` : city) : loc;
   const title = `${e.title}｜${date}${city ? ` ${city}` : ''} 活动回顾${speakers.length ? ` · 主讲 ${speakers.join('、')}` : ''}｜${SITE_NAME}`;
-  const lead = `${date}，${SITE_NAME}${place ? `在${place}` : ''}举办「${e.title}」${speakers.length ? `，主讲：${speakers.join('、')}` : ''}。`;
+  const lead = `${date}，${SITE_NAME}${place ? `在 ${place} ` : ''}举办「${e.title}」${speakers.length ? `，主讲：${speakers.join('、')}` : ''}。`;
   const topic = keywords.length ? `主题：${keywords.join('、')}。` : '';
-  const body = points.length ? `本场要点：${points.join('')}` : publicText(recap) || publicText(e.summary);
+  const body = points.length ? `要点：${points.join('')}` : `${publicText(e.summary)}本页收录${d.photos.length ? '现场照片和' : ''}活动回顾。`;
   return { title, description: clip(`${lead}${topic}${body}`, 160), date, city };
 }
 
