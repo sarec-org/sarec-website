@@ -40,6 +40,11 @@ const PRIVATE_PATHS = [
   '/zh/design-preview'
 ];
 
+// 指令 160：活动回顾页（/zh/e/<slug>/recap）是公开内容，要让搜索和 AI 抓到。
+// '/zh/e/' 整体仍禁止（报名、报名成功页是私有流程），只放行回顾子页：
+// Allow 规则比 Disallow '/zh/e/' 更长，按 Google / Bing 与 RFC 9309「最长匹配优先」生效。
+const PUBLIC_RECAP_PATHS = ['/zh/e/*/recap'];
+
 // 训练抓取允许的公开内容（仅在开关为 true 时生效）。
 const TRAINING_ALLOWED_PATHS = [
   '/llms.txt',
@@ -73,12 +78,12 @@ const TRAINING_BOTS = [
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
-      { userAgent: '*', allow: '/', disallow: PRIVATE_PATHS },
-      { userAgent: SEARCH_AND_ANSWER_BOTS, allow: '/', disallow: PRIVATE_PATHS },
+      { userAgent: '*', allow: ['/', ...PUBLIC_RECAP_PATHS], disallow: PRIVATE_PATHS },
+      { userAgent: SEARCH_AND_ANSWER_BOTS, allow: ['/', ...PUBLIC_RECAP_PATHS], disallow: PRIVATE_PATHS },
       ALLOW_TRAINING_ON_PUBLIC_CONTENT
         ? {
             userAgent: TRAINING_BOTS,
-            allow: TRAINING_ALLOWED_PATHS,
+            allow: [...TRAINING_ALLOWED_PATHS, ...PUBLIC_RECAP_PATHS],
             // 先禁止私有路径（更长前缀优先），再禁止其余一切。
             disallow: [...PRIVATE_PATHS, '/']
           }
