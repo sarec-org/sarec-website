@@ -9,6 +9,7 @@
  * AI 调用规则（1.3 第 3 节）：有明确用途；每场一次、单次输出上限 1200 token；记 ai_task_log；计入月预算（agent_daily）；
  * 预算到“限制 / 停止”档或没配 key 时改用模板，不空转、不重试。
  */
+import { normalizeHighlights } from '@/lib/recap/highlights';
 import sharp from 'sharp';
 import { getPool } from '@/lib/db/client';
 import { CrmError } from './events';
@@ -219,7 +220,23 @@ export async function listRecaps() {
 }
 
 /** 助理一次审核：改好的回顾 / 分享 / 推文 + 精选照片 → 发布网站回顾和小程序相册（并通知到场的人）；推文页面上一键复制 */
-export async function publishRecap(actor: string, eventId: string, b: { recap?: unknown; share?: unknown; oa?: unknown; thanks?: unknown; picks?: unknown }) {
+/**
+ * 指令 160：后台「本场要点」框。每行一条，最多 5 条；全空 = 交回自动（存 NULL，官网按回顾正文自动抽）。
+ * 只改这一列，不重新发布、不通知任何人。0071 没跑时给一句人话。
+ */
+export async function saveRecapHighlights(eventId: string, v: unknown) {
+  const items = normalizeHighlights(v);
+  const r = await getPool()
+    .query(`UPDATE event_recaps SET highlights = $2 WHERE event_id = $1`, [eventId, items.length ? items : null])
+    .catch((e: { code?: string }) => {
+      if (e?.code === '42703') throw new CrmError('bad_request', '「本场要点」还没开通（数据库还没升级），请等上线文件跑完再改');
+      throw e;
+    });
+  if (!r.rowCount) throw new CrmError('not_found', '这场活动的回顾还没整理好');
+  return { highlights: items, auto: !items.length };
+}
+
+export async function publishRecap(actor: string, eventId: string, b: { recap?: unknown; share?: unknown; oa?: unknown; thanks?: unknown; picks?: unknown; highlights?: unknown }) {
   const recap = typeof b.recap === 'string' ? b.recap.trim().slice(0, 4000) : '';
   if (!recap) throw new CrmError('bad_request', '回顾文章不能为空');
   const pool = getPool();
@@ -229,6 +246,8 @@ export async function publishRecap(actor: string, eventId: string, b: { recap?: 
             picks = COALESCE($6::uuid[], picks), status = 'published', approved_by = $7, published_at = now() WHERE event_id = $1`,
     [eventId, recap, typeof b.share === 'string' ? b.share : null, typeof b.oa === 'string' ? b.oa : null, typeof b.thanks === 'string' ? b.thanks : null, picks, actor]
   );
+  // 指令 160：后台网页一起交了「本场要点」就顺手存（小程序一键发布不带这一项，不动它）；0071 没跑就跳过，不影响发布
+  if (b.highlights !== undefined) await saveRecapHighlights(eventId, b.highlights).catch(() => null);
   // 精选照片排在相册最前面
   if (picks?.length) await pool.query(`UPDATE event_photos SET sort_order = array_position($2::uuid[], id) - 1000 WHERE event_id = $1 AND id = ANY($2::uuid[])`, [eventId, picks]);
   const { rows } = await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM event_photos WHERE event_id = $1 AND NOT is_hidden AND variant_of IS NULL AND visibility = 'album' AND review_status = 'ok'`, [eventId]);

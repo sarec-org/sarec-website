@@ -5,17 +5,20 @@
  *  2. 看一眼精选照片、改改文字 → 点“审核通过并发布”（网站回顾 + 小程序相册，并通知到场的人）
  *  3. 服务号推文点“复制”，到公众号后台粘贴发布
  * AI 只写初稿；不审核不会发布。
+ * 指令 160：「本场要点」框——官网回顾页正文上方的 3–5 条。不填 = 按回顾正文自动抽（框里灰字就是自动抽出来的）；填了就用填的。
+ *   已发布的也能改，点「保存要点」只改这一项，不重新发布、不通知。
  */
 import { useCallback, useEffect, useState } from 'react';
 import styles from '@/components/crm/crm.module.css';
 import { Msg, StaffGate } from '@/components/crm/staff/StaffGate';
 import { EventHub } from '@/components/crm/staff/EventHub';
 import { api, copyText, fmtDateTime } from '@/components/crm/client';
+import { autoHighlights, normalizeHighlights } from '@/lib/recap/highlights';
 
 type Stats = { registered: number; arrived: number; companions: number; newPeople: number; staffPhotos: number; guestPhotos: number; referrers: { name: string; brought: number }[] };
 type Item = { event_id: string; title: string; starts_at: string; status: string; drafted_by: string; drafted_at: string; published_at: string | null; stats: Stats };
 type Detail = Item & {
-  slug: string; picks: string[] | null; photo_groups: { pick: string; members: string[] }[]; recap_draft: string; share_draft: string; oa_draft: string; thanks_draft: string | null;
+  slug: string; picks: string[] | null; photo_groups: { pick: string; members: string[] }[]; recap_draft: string; share_draft: string; oa_draft: string; thanks_draft: string | null; highlights?: string[] | null;
   needs: { count: number; items: { name: string | null; need: string; status: string }[] }; next_recs: { slug: string; title: string; n: number } | null;
   pickPhotos: { id: string; thumb_url: string; url: string; by_customer: boolean }[];
 };
@@ -25,6 +28,7 @@ export default function StaffRecaps() {
   const [cur, setCur] = useState<Detail | null>(null);
   const [form, setForm] = useState({ recap: '', share: '', oa: '', thanks: '' });
   const [picks, setPicks] = useState<string[]>([]);
+  const [points, setPoints] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const load = useCallback(async () => {
@@ -45,11 +49,20 @@ export default function StaffRecaps() {
     setCur(d);
     setPicks(d.picks ?? []);
     setForm({ recap: d.recap_draft ?? '', share: d.share_draft ?? '', oa: d.oa_draft ?? '', thanks: d.thanks_draft ?? '' });
+    setPoints((d.highlights ?? []).join('\n'));
+  }
+  async function savePoints() {
+    if (!cur || busy) return;
+    setBusy(true);
+    const r = await api<{ highlights: string[]; auto: boolean }>(`/api/v1/staff/recaps/${cur.event_id}`, { method: 'PATCH', body: { highlights: points } });
+    setBusy(false);
+    if (r.ok) setPoints(r.data.highlights.join('\n'));
+    setMsg(r.ok ? { ok: true, text: r.data.auto ? '已保存：本场要点交回自动（按回顾正文抽）。' : `已保存：官网回顾页显示这 ${r.data.highlights.length} 条要点。` } : { ok: false, text: r.message });
   }
   async function publish() {
     if (!cur || busy) return;
     setBusy(true);
-    const r = await api<{ notices: { sent: number; home: number } | null }>(`/api/v1/staff/recaps/${cur.event_id}`, { body: { ...form, picks } });
+    const r = await api<{ notices: { sent: number; home: number } | null }>(`/api/v1/staff/recaps/${cur.event_id}`, { body: { ...form, picks, highlights: points } });
     setBusy(false);
     setMsg(r.ok ? { ok: true, text: `已发布：网站回顾已更新${r.data.notices ? `，相册已发布并通知 ${r.data.notices.sent + r.data.notices.home} 人` : ''}。服务号推文请点“复制”后到公众号后台发。` } : { ok: false, text: r.message });
     load();
@@ -110,6 +123,17 @@ export default function StaffRecaps() {
                   )}
                 </div>
               ))}
+
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor="rc-points">本场要点（官网回顾页正文上方，每行一条，3–5 条；不填就按上面回顾文章自动抽，灰字是自动抽出来的）</label>
+                <textarea id="rc-points" className={styles.input} style={{ minHeight: 120 }} value={points} placeholder={autoHighlights(form.recap).join('\n') || '回顾文章太短，自动抽不出要点；需要的话在这里写几条'} onChange={(e) => setPoints(e.target.value)} />
+                <p className={styles.small} style={{ margin: '4px 0' }}>
+                  {normalizeHighlights(points).length ? `现在用填的 ${normalizeHighlights(points).length} 条` : `现在用自动抽的 ${autoHighlights(form.recap).length} 条`}。不写人数、名额、电话。
+                </p>
+                {cur.status === 'published' && (
+                  <button className={`${styles.btn} ${styles.btnQuiet}`} disabled={busy} onClick={savePoints}>保存要点</button>
+                )}
+              </div>
 
               <h3 className={styles.h2} style={{ fontSize: '1.1rem' }}>活动中留下的需求（已生成待跟进任务）</h3>
               {cur.needs?.items?.length ? (
