@@ -138,9 +138,9 @@ export const MEMBERSHIP_TIER_CONTENT: Record<MembershipCardSlug, MembershipTierC
   }
 };
 
-/** 会员档整体定位（理事及以上；用于「如何选择」与会员页导语）。 */
+/** 会员档整体定位（个人会员与理事及以上企业档；用于入会页与会员页导语）。 */
 export const MEMBERSHIP_OVERVIEW_ZH =
-  '会员档以企业身份加入商会,获得会员身份、官网展示、活动露出、内容展示与资源协同 —— 适合经纪团队、项目方、开发商、贷款 / 保险 / 装修 / 材料 / 物业等地产相关企业。';
+  '个人与企业均可申请加入商会。个人会员档适合行业从业者、投资人及地产相关服务人员，以会员身份、活动、资讯与社群为主，不含企业曝光与上台权益；理事单位、常务理事单位及副会长单位档面向地产相关企业，提供相应档位的企业展示、活动露出、内容展示与资源协同权益。';
 
 /** 战略合作伙伴（非会员等级,单独页 /zh/strategic-partners 展示）。 */
 export const STRATEGIC_PARTNER_CONTENT: {
@@ -164,7 +164,7 @@ export const STRATEGIC_PARTNER_CONTENT: {
 
 /** 「如何选择」引导（会员档 vs 战略合作伙伴；两页共用,单一源）。 */
 export const HOW_TO_CHOOSE = {
-  memberPath: '想以企业身份加入商会、获得会员身份与曝光 → 选会员档。',
+  memberPath: '个人希望参加活动、获取资讯与加入社群 → 选个人会员档；企业希望以单位身份加入并获得相应展示权益 → 选理事单位、常务理事单位或副会长单位档。',
   partnerPath: '想面向 SAREC 会员群体提供专业服务、做联合内容与活动 → 选战略合作伙伴。',
   bothNote: '两者可兼得;合作伙伴身份不等于会员等级。'
 };
