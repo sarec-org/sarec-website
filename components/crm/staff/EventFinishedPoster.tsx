@@ -51,7 +51,7 @@ export function EventFinishedPoster({ eventId }: { eventId: string }) {
       {!st.ready && <p className={styles.notice}>还没开通：等「成品海报上线」的文件跑完就能用。</p>}
       {msg && <p className={msg.ok ? styles.success : styles.error}>{msg.text}</p>}
       <p className={styles.small}>传上去马上生效，不用另外点保存：小程序「邀请海报 / 存图」直接用这张原图（不加任何字和二维码，所以每个人转出去都是同一张、不带个人邀请码）；转发卡片用它最上面一段（宽:高 = 5:4，约整张的上 40%，标题和嘉宾名请放在这段里）。删掉就回到原来的样子。只收竖版（高大于宽），太大会自动压缩，不改比例。</p>
-      <p className={styles.notice}>小程序活动页顶部「整张原样显示」要等下一版小程序（1.7.5）；在那之前，活动页顶部只显示这张图最上面一段的中间部分（会被裁）。图上的日期、地点不会跟着活动改，改了时间地点请重做图再传。</p>
+      <p className={styles.notice}>图上的日期、地点不会跟着活动改，改了时间地点请重做图再传。</p>
       <label className={styles.small} style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '8px 0' }}>
         <input type="checkbox" checked={ai} disabled={busy || !st.ready} onChange={(e) => { setAi(e.target.checked); if (p) void act({ action: 'ai', ai: e.target.checked }); }} />
         本图含 AI 生成内容
