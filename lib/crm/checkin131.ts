@@ -84,18 +84,49 @@ export async function missingQuestions(db: Db, contactId: string): Promise<Check
 /** 这个微信登录对应的档案“认不认识”。 */
 export async function recognized(db: Db, contactId: string, eventId: string): Promise<boolean> {
   const { rows } = await db.query<{ ok: boolean }>(
-    // 后台综合优化 七.3：到过场的人档案里必须有手机号。以前“有姓名 + 邮箱”或“报过名 / 来过”就直接记到场，
-    // 于是有人到场却没有手机号。现在没有手机号的一律先走新人那一屏（姓名带出来，只补手机号和职业）。
+    // 指令 164（东哥 12/11 现场「报过名的还让报名」）：本场已报名（没取消）的人，不管有没有手机号，一律直接记到场；
+    // 缺手机号放进签到后的题里问，可跳过（见 phoneQuestion）。
+    // 其他人照旧（后台综合优化 七.3）：没有手机号的先走新人那一屏（姓名带出来，只补手机号和职业）。
     `SELECT (
-        (c.phone_e164 IS NOT NULL OR EXISTS (SELECT 1 FROM contact_methods m WHERE m.contact_id = c.id AND m.kind = 'phone' AND m.is_current))
-        AND (
-          (NULLIF(c.name, '微信用户') IS NOT NULL)
-          OR EXISTS (SELECT 1 FROM registrations r WHERE r.contact_id = c.id AND (r.event_id = $2 AND r.status <> 'cancelled' OR r.arrival_status = 'checked_in'))
+        EXISTS (SELECT 1 FROM registrations r WHERE r.contact_id = c.id AND r.event_id = $2 AND r.status <> 'cancelled')
+        OR (
+          (c.phone_e164 IS NOT NULL OR EXISTS (SELECT 1 FROM contact_methods m WHERE m.contact_id = c.id AND m.kind = 'phone' AND m.is_current))
+          AND (
+            (NULLIF(c.name, '微信用户') IS NOT NULL)
+            OR EXISTS (SELECT 1 FROM registrations r WHERE r.contact_id = c.id AND r.arrival_status = 'checked_in')
+          )
         )
       ) AS ok FROM contacts c WHERE c.id = $1`,
     [contactId, eventId]
   );
   return !!rows[0]?.ok;
+}
+
+/** 指令 164：报过名、档案里没有手机号的人，签到后的题里加一道“留个手机号”（可跳过，不拦签到）。 */
+export const PHONE_KEY = 'phone';
+const PHONE_QUESTION: CheckinQuestion = { key: PHONE_KEY, prompt: '留个手机号？活动有变动时方便通知您（选填；中国号码请加 +86）', options: [], allowText: true };
+
+async function hasPhone(db: Db, contactId: string): Promise<boolean> {
+  const { rows } = await db.query(
+    `SELECT 1 FROM contacts c WHERE c.id = $1 AND (c.phone_e164 IS NOT NULL OR EXISTS (SELECT 1 FROM contact_methods m WHERE m.contact_id = c.id AND m.kind = 'phone' AND m.is_current))`,
+    [contactId]
+  );
+  return !!rows[0];
+}
+
+/** 签到题里填的手机号：记成未验证的手机号（和新人一屏不填验证码时一样）。返回新得积分。 */
+async function savePhoneAnswer(db: Db, contactId: string, raw: string): Promise<number> {
+  const phone = normalizePhone(raw, '+1');
+  if (!phone) throw new CrmError('bad_phone', '手机号好像不对，请检查一下（美国号码 10 位，中国号码加 +86）；不想留可以点“下次再答”');
+  await setMethod(db, contactId, 'phone', phone, 'checkin');
+  const { rows: t } = await db.query(`SELECT 1 FROM contacts WHERE phone_e164 = $1 AND id <> $2`, [phone, contactId]);
+  if (!t[0]) await db.query(`UPDATE contacts SET phone_e164 = coalesce(phone_e164, $2), updated_at = now() WHERE id = $1`, [contactId, phone]);
+  const ins = await db.query(
+    `INSERT INTO points_ledger (contact_id, category, points, event_key, reason, rule_version)
+     VALUES ($1, 'profile', $2, $3, '补充资料：手机号', 'v1.3.1') ON CONFLICT (event_key) DO NOTHING RETURNING id`,
+    [contactId, ANSWER_POINTS, `ck:${contactId}:${PHONE_KEY}`]
+  );
+  return ins.rows[0] ? ANSWER_POINTS : 0;
 }
 
 async function greetName(db: Db, contactId: string): Promise<string | null> {
@@ -159,7 +190,7 @@ async function afterRecognized(db: Db, ev: EventRow, contactId: string, earned =
   const points = earned + (r.kind === 'checked_in' ? await checkinPoints(db, contactId, ev.id) : 0);
   const reg = await regOf(db, ev.id, contactId);
   if (reg && !reg.ck_asked_at) {
-    const qs = (await missingQuestions(db, contactId)).slice(0, MAX_QUESTIONS);
+    const qs = [...((await hasPhone(db, contactId)) ? [] : [PHONE_QUESTION]), ...(await missingQuestions(db, contactId))].slice(0, MAX_QUESTIONS);
     await db.query(`UPDATE registrations SET ck_asked_at = now() WHERE id = $1`, [reg.id]);
     if (qs.length) return { kind: 'questions', questions: qs, greetName: await greetName(db, contactId), points };
   }
@@ -178,7 +209,9 @@ export async function answer(slug: string, contactId: string, answers: Record<st
     const reg = await regOf(db, ev.id, contactId);
     if (!reg || reg.arrival_status !== 'checked_in') throw new CrmError('not_checked_in', '请先扫门口的签到码');
     // 只返回这次答题新得的积分（测试 P3-A1：同一份答案再交一次不能又显示“记入 10 积分”）；签到分在扫码那一步已经告诉过客户
-    const earned = await saveAnswers(db, contactId, answers);
+    const { [PHONE_KEY]: ph, ...rest } = answers ?? {};
+    const phoneText = typeof ph?.text === 'string' ? ph.text.trim() : '';
+    const earned = (phoneText ? await savePhoneAnswer(db, contactId, phoneText) : 0) + (await saveAnswers(db, contactId, rest));
     return welcome(db, ev, contactId, false, earned);
   });
 }

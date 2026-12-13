@@ -301,9 +301,11 @@ async function main() {
     // ── 8. 到场必须有手机号 ─────────────────────────────────────────
     const noPhone = await contact(`验收优-无手机${sfx}`, null, { email: `np-${sfx}@example.com` });
     await pool.query(`INSERT INTO registrations (event_id, contact_id, status, source) VALUES ($1, $2, 'registered', 'staff')`, [ev.id, noPhone]);
-    assert.equal(await recognized(pool, noPhone, ev.id), false, '有姓名、邮箱、也报了名，但没手机号：要先补手机号');
+    // 指令 164：本场报过名的人不管有没有手机号都直接记到场（手机号放进签到后的题里问）；没报这一场的照旧要先补手机号
+    assert.equal(await recognized(pool, noPhone, ev.id), true, '本场报过名、没手机号：直接认出来（指令 164）');
+    assert.equal(await recognized(pool, noPhone, old.id), false, '有姓名、邮箱，没报这一场、没手机号：要先补手机号');
     await assert.rejects(onsiteRegister(staff, ev.id, { name: `验收优-现场${sfx}`, email: `os-${sfx}@example.com` }), (e: unknown) => e instanceof CrmError && e.code === 'need_phone');
-    ok('扫码签到 / 现场登记：没有手机号的不能直接记到场');
+    ok('扫码签到：本场报过名的直接认；没报名又没手机号的不能直接记到场；现场登记照旧要手机号');
   } finally {
     setTransportForTest(null);
     await pool.query(`UPDATE staff_roles SET is_active = false WHERE email = $1`, [ownerEmail]);
