@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import React from 'react';
 (globalThis as unknown as { React: typeof React }).React = React;
-import { planBand, bandTheme, placePortrait, PERSONAL_PIC, planPhotoText, greetFaces } from '@/lib/org/greetingArt';
+import { planBand, bandTheme, placePortrait, PERSONAL_PIC, planPhotoText, greetFaces, photoLayout, PHOTO } from '@/lib/org/greetingArt';
+import { TEXT_BOTTOM, TEXT_BOTTOM_DEFAULT } from '@/lib/org/greetingTextBottom';
 import { cleanCutout } from '@/lib/crm/portrait';
 import { renderGreeting, STYLES } from '@/lib/org/greetings';
 
@@ -103,6 +104,17 @@ const ok = (name: string) => { n++; console.log('✓', name); };
   assert.equal(at.top, 1040); assert.equal(Math.round(at.width / 600 * 150), PERSONAL_PIC.faceW);
   assert.equal(Math.round(at.left + (250 + 75) * at.width / 600), PERSONAL_PIC.cx);
   ok('人像位置：脸宽 175、头顶 1040、脸中心对准');
+
+  // 7b2 大照片版人像放在底图文字下面（指令 169-3a）：头顶至少低 20、祝福语至少低 40；文字越低人像越小（不小于 78%）；没量过的模板按默认（最保守）
+  assert.ok(Object.keys(TEXT_BOTTOM).length >= 171);
+  for (const [id, tb] of Object.entries(TEXT_BOTTOM)) {
+    const l = photoLayout(id);
+    assert.ok(l.top >= tb + 20 && l.top >= PHOTO.top && l.phraseTop >= tb + 40 && l.faceW <= PHOTO.faceW && l.faceW >= Math.round(PHOTO.faceW * 0.78), id);
+  }
+  const unk = photoLayout('no-such-template');
+  assert.equal(unk.textBottom, TEXT_BOTTOM_DEFAULT); assert.ok(unk.top >= TEXT_BOTTOM_DEFAULT + 20);
+  assert.ok(Math.max(...Object.values(TEXT_BOTTOM)) <= TEXT_BOTTOM_DEFAULT, '默认要比量过的都低');
+  ok('大照片版：人像头顶比底图文字低 ≥20、祝福语低 ≥40（171 张逐张算）；没量过的模板用最保守的位置');
 
   // 7c 抠像清理：半透明的背景光圈、离开身体的小块去掉；人留下并裁到外框；没有人 / 脸不在人身上判不合格
   const W0 = 400, H0 = 500, raw = Buffer.alloc(W0 * H0 * 4);

@@ -21,6 +21,7 @@ import { measure, type Metrics } from './fontMetrics';
 import { fonts, serifFonts } from './posterFill';
 import sharp from 'sharp';
 import { LARGE } from './posterTemplates';
+import { TEXT_BOTTOM, TEXT_BOTTOM_DEFAULT } from './greetingTextBottom';
 
 const W = LARGE.w;
 const H = LARGE.h;
@@ -427,6 +428,18 @@ export async function renderBand(o: BandInput): Promise<Buffer> {
 /** 人像（右边，头顶约 y590、脸宽约 260）、信息带（y1298 起）、左边祝福语区 */
 export const PHOTO = { faceW: 260, top: 590, cx: 772, band: 1298, logo: 172, side: 60, leftW: 300, phraseTop: 700 };
 
+/**
+ * 指令 169-3a：人像、左边祝福语都放在底图文字块（标题、飘带、小字）下面——头顶至少低 20px、祝福语至少低 40px。
+ * 文字块越低，人像越往下、越小一点（按剩下的高度等比缩，最小到 78%），免得人头压住底图上的小字。
+ * textBottom = 模板的文字最低位置（greetingTextBottom.ts 量好的；没量过的用 TEXT_BOTTOM_DEFAULT）。
+ */
+export function photoLayout(templateId: string | null) {
+  const tb = (templateId && TEXT_BOTTOM[templateId]) || TEXT_BOTTOM_DEFAULT;
+  const top = Math.max(PHOTO.top, tb + 20);
+  const r = (PHOTO.band - top) / (PHOTO.band - PHOTO.top);
+  return { textBottom: tb, top, faceW: Math.round(PHOTO.faceW * Math.max(0.78, Math.min(1, r))), phraseTop: Math.max(PHOTO.phraseTop, tb + 40) };
+}
+
 /** 左边祝福语：大字两行 ＋ 小字两行，按节日配（分类 key → 句子）；没配的用通用句 */
 const PHRASES: Record<string, [string[], string[]]> = {
   greet_christmas: [['感恩', '有您'], ['平安喜乐', '万事顺遂']],
@@ -487,7 +500,7 @@ export function planPhotoText(F: Faces, categoryKey: string | null, line: string
 export const greetFaces = faces;
 
 export type PhotoInput = {
-  image: Buffer; categoryKey: string | null; line: string | null;
+  image: Buffer; categoryKey: string | null; line: string | null; templateId?: string | null;
   card: { name: string | null; company: string | null; phone: string | null };
   portrait: Portrait; logo: Buffer | null;
 };
@@ -511,7 +524,8 @@ export async function renderPhoto(o: PhotoInput): Promise<Buffer> {
   if (c.company) rows.push({ text: c.company, size: 66, min: 56, wt: 700, color: WHITE, lines: 2, gap: 2 });
   if (!rows.length) rows.push({ text: '祝您节日快乐', size: 88, min: 56, wt: 900, color: GOLD, lines: 1 });
   const fit = layoutRows(F, rows, textW, bandH - 16, 0); // 姓名尽量保住 132：长公司名折两行时先减公司（到 56）
-  const at = placePortrait(o.portrait, PHOTO.faceW, PHOTO.top, PHOTO.cx);
+  const lay = photoLayout(o.templateId ?? null);
+  const at = placePortrait(o.portrait, lay.faceW, lay.top, PHOTO.cx);
   const glowC = th.mode === 'dark' ? '255,206,140' : '255,255,255';
   const shade = th.mode === 'dark' ? th.bottom : th.top; // 左边祝福语下面垫一层，好读
   const sh = ink.shadow !== 'none' ? { textShadow: '0 3px 8px rgba(0,0,0,0.45)' } : {};
@@ -519,12 +533,13 @@ export async function renderPhoto(o: PhotoInput): Promise<Buffer> {
   return toPng(
     <div style={{ width: W, height: H, display: 'flex', position: 'relative', fontFamily: 'NotoSerifSC, NotoSansSC' }}>
       <img src={dataUrl(o.image, 'image/jpeg')} width={W} height={H} style={{ position: 'absolute', left: 0, top: 0, width: W, height: H }} />
-      <div style={{ position: 'absolute', left: 0, top: PHOTO.phraseTop - 80, width: 560, height: PHOTO.band - PHOTO.phraseTop + 80, display: 'flex', backgroundImage: `linear-gradient(to right, ${rgba(shade, 0.62)}, ${rgba(shade, 0.35)} 60%, ${rgba(shade, 0)})` }} />
+      {/* 左边祝福语下面的暗罩：椭圆渐变，四边都从透明过渡（指令 169-3b：上边缘不要硬线；satori 的 maskImage 不可靠，不用） */}
+      <div style={{ position: 'absolute', left: -320, top: lay.phraseTop - 220, width: 940, height: PHOTO.band - lay.phraseTop + 440, display: 'flex', backgroundImage: `radial-gradient(closest-side, ${rgba(shade, 0.66)}, ${rgba(shade, 0.48)} 50%, ${rgba(shade, 0)})` }} />
       {/* 人像后面一层淡淡的暖光 */}
-      <div style={{ position: 'absolute', left: PHOTO.cx - 360, top: PHOTO.top - 120, width: 720, height: 900, display: 'flex', backgroundImage: `radial-gradient(closest-side, rgba(${glowC},0.42), rgba(${glowC},0.16) 60%, rgba(${glowC},0))` }} />
+      <div style={{ position: 'absolute', left: PHOTO.cx - 360, top: lay.top - 120, width: 720, height: 900, display: 'flex', backgroundImage: `radial-gradient(closest-side, rgba(${glowC},0.42), rgba(${glowC},0.16) 60%, rgba(${glowC},0))` }} />
       <PortraitImg p={o.portrait} at={at} />
       {/* 左边祝福语 */}
-      <div style={{ position: 'absolute', left: PHOTO.side, top: PHOTO.phraseTop, width: lw, height: PHOTO.band - PHOTO.phraseTop - 40, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+      <div style={{ position: 'absolute', left: PHOTO.side, top: lay.phraseTop, width: lw, height: PHOTO.band - lay.phraseTop - 40, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
         {big.map((t, i) => (
           <div key={`g${i}`} style={{ display: 'flex', fontSize: bigSize, fontWeight: 900, color: ink.name, height: Math.round(bigSize * 1.24), lineHeight: `${Math.round(bigSize * 1.24)}px`, whiteSpace: 'nowrap', ...sh }}>{t}</div>
         ))}
