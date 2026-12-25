@@ -202,22 +202,27 @@ function wrapText(F: Faces, wt: Weight, text: string, size: number, w: number): 
   if (rows.length === 2) {
     const ch = Array.from(text.trim());
     const latin = /[A-Za-z0-9&'’.\-]/;
-    const pick = (spaceOnly: boolean): [string, string] | null => {
+    const pick = (mode: 'punct' | 'space' | 'even' | 'any'): [string, string] | null => {
       let best: [string, string] | null = null;
       let bestW = Infinity;
       for (let i = 1; i < ch.length; i++) {
         const prev = ch[i - 1], next = ch[i];
-        if (spaceOnly && next !== ' ' && prev !== ' ') continue;
+        if (mode === 'punct' && !/[，。、；：！？,;!?]/.test(prev)) continue;
+        if (mode === 'space' && next !== ' ' && prev !== ' ') continue;
+        if (mode === 'even' && i % 2) continue;
         if (latin.test(prev) && latin.test(next)) continue;
         if (/^[，。、；：！？）」,.;:!?)]/.test(next)) continue;
         const a = ch.slice(0, i).join('').trim(), b = ch.slice(i).join('').trim();
         if (!a || !b) continue;
         const m = Math.max(mw(F, wt, a, size), mw(F, wt, b, size));
-        if (m <= w && m < bestW) { bestW = m; best = [a, b]; }
+        if (m <= w && (m < bestW || (mode === 'even' && m === bestW))) { bestW = m; best = [a, b]; } // 一样宽时偶数断点取靠后的（上行长）
       }
       return best;
     };
-    const best = (/\s/.test(text.trim()) ? pick(true) : null) ?? pick(false);
+    // 断点优先级：标点后面（「感谢一路同行，/ 祝您新年快乐」）→ 空格 → 偶数位置（全中文时）→ 任意（英文不从单词中间断）
+    // 全是中文时再优先偶数位置断（祝福语多是两字、四字一组：「祝您新年快乐 / 万事如意」，不断成「祝您新年快 / 乐万事如意」）
+    const cjk = /^[\u3400-\u9fff]+$/.test(text.trim());
+    const best = (/[，。、；：！？,;!?]/.test(text.trim()) ? pick('punct') : null) ?? (/\s/.test(text.trim()) ? pick('space') : null) ?? (cjk ? pick('even') : null) ?? pick('any');
     if (best) return best;
   }
   return rows;
@@ -468,6 +473,19 @@ export function prettyPhone(e164: string | null): string | null {
   return e164;
 }
 
+/** 大照片版左边祝福语排法（测试也用）：大字两行；小字两行（用户自己写了一句就换成那句：按标点分句，一句太长再折行，最多 4 行，不小于 48） */
+export function planPhotoText(F: Faces, categoryKey: string | null, line: string | null) {
+  const [big, small0] = photoPhrase(categoryKey);
+  const lw = PHOTO.leftW;
+  const small = line
+    ? line.split(/[，,；;、\s]+/).filter(Boolean).flatMap((t) => (mw(F, 700, t, 48) > lw ? wrapText(F, 700, t, 48, lw) : [t])).slice(0, 4)
+    : small0;
+  const bigSize = Math.min(96, ...big.map((t) => Math.floor((96 * lw) / Math.max(1, mw(F, 900, t, 96)))));
+  const smallSize = Math.max(48, Math.min(66, ...small.map((t) => Math.floor((66 * lw) / Math.max(1, mw(F, 700, t, 66))))));
+  return { big, bigSize, small, smallSize, fits: small.every((t) => mw(F, 700, t, smallSize) <= lw) };
+}
+export const greetFaces = faces;
+
 export type PhotoInput = {
   image: Buffer; categoryKey: string | null; line: string | null;
   card: { name: string | null; company: string | null; phone: string | null };
@@ -478,15 +496,8 @@ export async function renderPhoto(o: PhotoInput): Promise<Buffer> {
   const [F, th] = await Promise.all([faces(), bandTheme(o.image)]);
   const ink: Ink = { name: th.name, text: th.text, shadow: th.shadow };
   const c = o.card;
-  const [big, small0] = photoPhrase(o.categoryKey);
-  // 用户自己写了一句：替换小字两句（逗号、空格处断行，最多三行）
+  const { big, bigSize, small, smallSize } = planPhotoText(F, o.categoryKey, o.line);
   const lw = PHOTO.leftW;
-  // 自写的一句不小于 48（指令 168-3）：先按标点分句，一句太长再折行，最多 4 行
-  const small = o.line
-    ? o.line.split(/[，,；;、\s]+/).filter(Boolean).flatMap((t) => (mw(F, 700, t, 48) > lw ? wrapText(F, 700, t, 48, lw) : [t])).slice(0, 4)
-    : small0;
-  const bigSize = Math.min(96, ...big.map((t) => Math.floor((96 * lw) / Math.max(1, mw(F, 900, t, 96)))));
-  const smallSize = Math.max(48, Math.min(66, ...small.map((t) => Math.floor((66 * lw) / Math.max(1, mw(F, 700, t, 66))))));
 
   // 信息带：左边姓名 / 公司，右边标志 ＋ 电话
   const phone = prettyPhone(c.phone);

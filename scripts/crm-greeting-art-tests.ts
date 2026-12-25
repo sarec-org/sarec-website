@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import React from 'react';
 (globalThis as unknown as { React: typeof React }).React = React;
-import { planBand, bandTheme, placePortrait, PERSONAL_PIC } from '@/lib/org/greetingArt';
+import { planBand, bandTheme, placePortrait, PERSONAL_PIC, planPhotoText, greetFaces } from '@/lib/org/greetingArt';
 import { cleanCutout } from '@/lib/crm/portrait';
 import { renderGreeting, STYLES } from '@/lib/org/greetings';
 
@@ -55,7 +55,23 @@ const ok = (name: string) => { n++; console.log('✓', name); };
   assert.ok(p.laid[2].size >= 48);
   p = await planBand({ ...base, style: 'personal', card: { name: '王东', company: co }, line: '感谢一路同行', portrait: {} });
   assert.ok(p.laid.every((l) => l.size >= 48)); assert.ok(p.pic);
-  ok('个人版自写落款 ≥48（有人像、字挤在右边也一样）');
+  // 最挤的情况：四字名 ＋ 超长英文公司 ＋ 长落款，有人像（字只有右边约 516 宽）：落款仍 ≥48、不截字、在标点处断行
+  const longLine = '感谢一路同行，祝您新年快乐万事如意';
+  for (const pic of [undefined, {}]) {
+    p = await planBand({ ...base, style: 'personal', card: { name: '欧阳振华', company: 'Pacific Coast Luxury Realty & Investment Group LLC' }, line: longLine, portrait: pic });
+    const last = p.laid[p.laid.length - 1];
+    assert.ok(last.size >= 48, `落款 ${last.size}`); assert.equal(last.lines.join(''), longLine); assert.ok(!p.laid.some((l) => l.lines.join('').includes('…')));
+    if (pic) assert.deepEqual(last.lines, ['感谢一路同行，', '祝您新年快乐万事如意']); // 有人像时字窄，折两行，断在逗号后
+    else assert.equal(last.lines.length, 1); // 没人像时一行放得下
+    assert.ok(p.laid[0].size >= 96);
+  }
+  // 大照片版左边：自写一句也 ≥48、放得下
+  const F = await greetFaces();
+  for (const l of [longLine, '感谢一路同行', '祝您和家人新年快乐身体健康万事如意心想事成']) {
+    const t = planPhotoText(F, 'greet_newyear', l);
+    assert.ok(t.smallSize >= 48 && t.fits, `${l}: ${t.smallSize}`);
+  }
+  ok('个人版自写落款 ≥48（有人像、四字名＋超长英文公司＋长落款也一样，不截字、标点处断行）；大照片版自写一句 ≥48');
 
   // 5 什么都没有：出兜底句，不空着
   p = await planBand({ ...base, style: 'personal', card: { name: null, company: null } });
