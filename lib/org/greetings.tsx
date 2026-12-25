@@ -7,11 +7,12 @@
  *   图片地址和模板库一样走本站 /api/v1/poster-img/<id>/<版本>/{t,l}.jpg。没有上架模板的分类不出现。
  * - GET /api/v1/greetings/me（登录）：落款用的名片资料（姓名、公司、职务、头像、公司标志；没有的给 null）+ 默认落款 defaultLine。
  *   头像 / 标志只用"别人看得到"的那张（contacts.avatar_url、member_cards.logo_url；还在检测中的新图不用）。名片被工作人员下架的，只用姓名和头像。
- * - GET /api/v1/greetings/<id>/render.png?style=plain|company|personal&line=…（登录）：next/og 出 1080×1620 PNG。
+ * - GET /api/v1/greetings/<id>/render.png?style=plain|company|personal|photo&line=…（登录）：next/og 出 1080×1620 PNG。
  *   底图 = 模板大图；指令 167 起落款不再塞进 sig_box，底部画整宽落款带（排法、字号见 lib/org/greetingArt.tsx）：
  *   - plain 纯祝福：一行署名（line，没传用 defaultLine）
  *   - company 公司版：公司标志（白底圆角）＋ 公司名 ＋ 一行署名（line，没传用「姓名 敬贺」）
- *   - personal 个人版：大字姓名 ＋ 公司（line 传了就再加一行）；不印职务，也不画头像（抠像人像是第二步）
+ *   - personal 个人版：大字姓名 ＋ 公司（line 传了就再加一行）；不印职务。有抠好的人像（指令 168，lib/crm/portrait.ts）画在左下，没有不画头像
+ *   - photo 大照片版（指令 168）：抠好的人像在右、左边节日祝福语、底部姓名 / 公司 / 标志 / 电话；没有抠好的人像按个人版出
  *   名片里没有的就不画、不占位。祝福图不画「AI 生成」标识（活动海报照旧）。
  *   用户自己写的 line：最多 30 字，先过禁用词，再过微信文本检测（risky 拒收，400 中文提示）。
  */
@@ -24,14 +25,16 @@ import { bannedWord } from './texts';
 import { LARGE, fetchTemplateImage, getTemplate, imgUrl } from './posterTemplates';
 import { dateLabel, daysBetween, festivalsAt, laToday, type FestivalAt } from './festivals';
 import { clean } from './posterRender';
-import { renderBand } from './greetingArt';
+import { renderBand, renderPhoto, type Portrait } from './greetingArt';
+import { fetchPortrait, portraitOf } from '@/lib/crm/portrait';
+import { getContactInfo } from '@/lib/crm/contactInfo';
 
 const W = LARGE.w;
 const H = LARGE.h;
 export const LINE_MAX = 30;
 /** V171-3：落款什么都没有（没名片、没改落款）时印这一行，免得画在底图里的落款框空着（以后可挪到后台设置） */
 export const FALLBACK_LINE = '祝您节日快乐';
-export const STYLES = ['plain', 'company', 'personal'] as const;
+export const STYLES = ['plain', 'company', 'personal', 'photo'] as const;
 export type GreetStyle = (typeof STYLES)[number];
 
 // ── 清单（不要求登录） ───────────────────────────────────────────────
@@ -99,7 +102,7 @@ export async function greetingList(base: string, today: string = laToday()) {
 }
 
 // ── 我的落款资料 ─────────────────────────────────────────────────────
-export type GreetCard = { name: string | null; company: string | null; title: string | null; avatarUrl: string | null; logoUrl: string | null };
+export type GreetCard = { name: string | null; company: string | null; title: string | null; avatarUrl: string | null; logoUrl: string | null; /** 名片公开的电话（大照片版印）；不公开 null */ phone: string | null };
 
 const orNull = (s: string | null | undefined) => clean(s) || null;
 const httpsOrNull = (u: string | null | undefined) => (u && /^https:\/\//i.test(u.trim()) ? u.trim() : null);
@@ -107,9 +110,9 @@ const httpsOrNull = (u: string | null | undefined) => (u && /^https:\/\//i.test(
 export async function greetingCard(contactId: string): Promise<GreetCard> {
   const pool = getPool();
   const { rows } = await pool.query<{
-    name: string | null; avatar_url: string | null; company: string | null; title: string | null; logo_url: string | null; hidden: boolean | null; has_card: boolean;
+    name: string | null; avatar_url: string | null; company: string | null; title: string | null; logo_url: string | null; hidden: boolean | null; has_card: boolean; show_phone: boolean | null;
   }>(
-    `SELECT c.name, c.avatar_url, m.company, m.title, to_jsonb(m)->>'logo_url' AS logo_url, m.hidden_at IS NOT NULL AS hidden, m.contact_id IS NOT NULL AS has_card
+    `SELECT c.name, c.avatar_url, m.company, m.title, to_jsonb(m)->>'logo_url' AS logo_url, m.hidden_at IS NOT NULL AS hidden, m.contact_id IS NOT NULL AS has_card, m.show_phone
        FROM contacts c LEFT JOIN member_cards m ON m.contact_id = c.id WHERE c.id = $1`,
     [contactId]
   );
@@ -117,10 +120,12 @@ export async function greetingCard(contactId: string): Promise<GreetCard> {
   if (!r) throw new CrmError('unauthorized', '请先登录');
   const name = r.name && r.name !== '微信用户' ? orNull(r.name) : null;
   // 名片被工作人员下架：公司 / 职务 / 标志都不用（只用姓名、头像）
-  if (r.hidden) return { name, company: null, title: null, avatarUrl: httpsOrNull(r.avatar_url), logoUrl: null };
+  if (r.hidden) return { name, company: null, title: null, avatarUrl: httpsOrNull(r.avatar_url), logoUrl: null, phone: null };
   // 公司和名片页一样：名片里没填时用资料题 Q12 的回答
   const company = orNull(r.company) ?? orNull(await profileCompany(pool, contactId).catch(() => null));
-  return { name, company, title: orNull(r.title), avatarUrl: httpsOrNull(r.avatar_url), logoUrl: httpsOrNull(r.logo_url) };
+  // 电话：名片设了公开才给（和名片页一样）
+  const phone = r.show_phone ? (await getContactInfo(pool, contactId).catch(() => null))?.phone?.value ?? null : null;
+  return { name, company, title: orNull(r.title), avatarUrl: httpsOrNull(r.avatar_url), logoUrl: httpsOrNull(r.logo_url), phone };
 }
 
 /** 默认落款：有公司「XX公司 XXX 敬贺」；只有名字「XXX 敬贺」；只有公司「XX公司 敬贺」；什么都没有 null */
@@ -130,8 +135,15 @@ export function defaultLine(c: Pick<GreetCard, 'name' | 'company'>): string | nu
 }
 
 export async function greetingMe(contactId: string) {
-  const card = await greetingCard(contactId);
-  return { card, defaultLine: defaultLine(card) };
+  const [card, pr] = await Promise.all([greetingCard(contactId), portraitState(contactId)]);
+  return { card, defaultLine: defaultLine(card), portrait: pr };
+}
+
+/** 指令 168：抠像人像的状态（小程序以后用来提示「人像处理中 / 没抠好」）：none / pending / ok / failed */
+async function portraitState(contactId: string): Promise<{ state: 'none' | 'pending' | 'ok' | 'failed' }> {
+  const { rows } = await getPool().query<{ s: string | null }>(`SELECT portrait_state AS s FROM contacts WHERE id = $1`, [contactId]);
+  const s = rows[0]?.s;
+  return { state: s === 'pending' || s === 'ok' || s === 'failed' ? s : 'none' };
 }
 
 // ── 用户自己写的落款：长度、禁用词、微信文本检测 ─────────────────────
@@ -162,20 +174,38 @@ async function fetchLogo(url: string | null, px: number): Promise<Buffer | null>
   }
 }
 
-export type GreetRenderInput = { image: Buffer; style: GreetStyle; card: GreetCard; line: string | null; logo: Buffer | null };
+export type GreetRenderInput = { image: Buffer; style: GreetStyle; card: GreetCard; line: string | null; logo: Buffer | null; portrait?: Portrait | null; categoryKey?: string | null };
 
-/** 出图（不查库）：底图、落款 → PNG。指令 167：整宽落款带、大字、不印职务、不画「AI生成」（排法见 greetingArt.tsx） */
+/** 出图（不查库）：底图、落款 → PNG。指令 167/168：整宽落款带、大字、不印职务、不画「AI生成」；有抠好的人像才出大照片版（排法见 greetingArt.tsx） */
 export function renderGreeting(o: GreetRenderInput): Promise<Buffer> {
+  if (o.style === 'photo' && o.portrait) {
+    return renderPhoto({
+      image: o.image, categoryKey: o.categoryKey ?? null, line: o.line,
+      card: { name: o.card.name, company: o.card.company, phone: o.card.phone }, portrait: o.portrait, logo: o.logo
+    });
+  }
+  const style = o.style === 'photo' ? 'personal' : o.style; // 大照片版没人像：按个人版出（只出姓名和公司）
   return renderBand({
-    image: o.image, style: o.style, card: { name: o.card.name, company: o.card.company },
-    line: o.line, defaultLine: defaultLine(o.card), fallbackLine: FALLBACK_LINE, logo: o.style === 'company' ? o.logo : null
+    image: o.image, style, card: { name: o.card.name, company: o.card.company },
+    line: o.line, defaultLine: defaultLine(o.card), fallbackLine: FALLBACK_LINE, logo: style === 'company' ? o.logo : null,
+    portrait: style === 'personal' ? o.portrait ?? null : null
   });
+}
+
+/** 抠好的人像：取 PNG、量尺寸（取不到当没有） */
+async function loadPortrait(contactId: string): Promise<Portrait | null> {
+  const p = await portraitOf(contactId).catch(() => null);
+  if (!p) return null;
+  const png = await fetchPortrait(p.url);
+  if (!png) return null;
+  const m = await sharp(png).metadata().catch(() => null);
+  return m?.width && m.height ? { png, w: m.width, h: m.height, face: p.face } : null;
 }
 
 /** 接口用：查模板（必须是上架的祝福模板）、取名片、检查落款、出图 */
 export async function greetingPng(contactId: string, tplId: string, styleRaw: string | null, lineRaw: string | null, base?: string): Promise<Buffer> {
   const style = (styleRaw || 'plain') as GreetStyle;
-  if (!STYLES.includes(style)) throw new CrmError('bad_request', '版式不对，只能是 plain / company / personal');
+  if (!STYLES.includes(style)) throw new CrmError('bad_request', '版式不对，只能是 plain / company / personal / photo');
   const pool = getPool();
   const tpl = await getTemplate(tplId, pool);
   if (!tpl || tpl.purpose !== 'greeting' || tpl.status !== 'active') throw new CrmError('not_found', '这张祝福图已经下架了，请换一张');
@@ -185,6 +215,11 @@ export async function greetingPng(contactId: string, tplId: string, styleRaw: st
   let line = await checkLine(contactId, lineRaw);
   // V171-1 兜底：老版小程序把默认落款（「公司 姓名 敬贺」）当 line 传；公司版 / 个人版收到它就按没传处理，免得公司名、名字印两遍
   if (line && style !== 'plain' && line === defaultLine(card)) line = null;
-  const [image, logo] = await Promise.all([fetchTemplateImage(tpl, 'l', base), style === 'company' ? fetchLogo(card.logoUrl, 360) : Promise.resolve(null)]);
-  return renderGreeting({ image, style, card, line, logo });
+  const usesPic = style === 'personal' || style === 'photo';
+  const [image, logo, portrait] = await Promise.all([
+    fetchTemplateImage(tpl, 'l', base),
+    style === 'company' || style === 'photo' ? fetchLogo(card.logoUrl, 360) : Promise.resolve(null),
+    usesPic ? loadPortrait(contactId) : Promise.resolve(null)
+  ]);
+  return renderGreeting({ image, style, card, line, logo, portrait, categoryKey: tpl.category_key });
 }

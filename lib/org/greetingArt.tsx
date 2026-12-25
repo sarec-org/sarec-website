@@ -1,30 +1,20 @@
 /* eslint-disable @next/next/no-img-element, jsx-a11y/alt-text -- 这里的 <img> 是给 next/og 出图用的，不是网页 */
 /**
- * 指令 167（含 12/25 补充）第一步：节日祝福出图（只管祝福图；活动海报不走这里）。
+ * 节日祝福出图（只管祝福图；活动海报不走这里）。指令 167 第一步 ＋ 指令 168（第二步：抠像人像、大照片版、三处改）。
  * ------------------------------------------------------------------
- * 1) plain / company / personal：落款不再塞进底图画死的窄条（sig_box），画面底部画一条整宽落款带盖住它：
- *    y 1290–1620，上面 140 px 渐变过渡；颜色从底图下半部取同色系深色（红底深红、蓝底深蓝、绿底墨绿）。
- *    字用思源宋体（Black 金字 / Bold 白字），子集里没有的字退思源黑体。
- *    - 个人版：姓名 150（金）＋ 公司 72（白）。不印职务；还没有抠好的人像时不画头像（不退回圆框头像）。
- *    - 公司版：标志 216（白底圆角）＋ 公司 88（金）＋「姓名 敬贺」80（白）
- *    - 纯祝福：署名一行 88（金）
+ * 1) plain / company / personal：落款不再塞进底图画死的窄条（sig_box），画面底部画一条整宽落款带盖住它（y 1290 起，上面渐变过渡）。
+ *    带子颜色跟着底图走（bandTheme）：
+ *    - 深色底图：同色系深色带，上浅下深渐变，顶边一条细金线；字金 / 白。
+ *    - 明亮底图（生日、儿童节、复活节、母亲节、新婚、女神节这类粉嫩明亮的）：同色系浅色带（玫粉、天蓝、浅粉、嫩绿……）配同色系深色字。
+ *    字用思源宋体（Black / Bold），子集里没有的字退思源黑体。
+ *    - 个人版：姓名 150 ＋ 公司 72（自写落款再加一行 56，不小于 48）。不印职务。
+ *      有抠好的人像：人像在左下（头顶约 y1040，一直到底边），字在右侧；没有就只出大字姓名和公司（不画圆框头像）。
+ *    - 公司版：标志 216（白底圆角）＋ 公司 88 ＋「姓名 敬贺」80
+ *    - 纯祝福：署名一行 88；放不下一行时固定两行：第一行公司，第二行「姓名 敬贺」（不把公司后半截和人名拼一行）
  *    字号下限：姓名 96、公司 56——放不下先换两行，两行还放不下才往下减，减到下限为止（到下限还放不下才截短加「…」）。
- * 2) 祝福图一律不画「AI生成」标识（不动全局 ai_badge 开关，活动海报照旧）。
- * 大照片版、抠像人像是第二步，不在这里。
- */
-/**
- * 指令 167：节日祝福出图（只管祝福图；活动海报不走这里）。
- * ------------------------------------------------------------------
- * 1) plain / company / personal：落款不再塞进底图画死的窄条（sig_box），画面底部画一条整宽落款带盖住它：
- *    y 1290–1620，上面 140 px 渐变过渡；颜色从底图下半部取同色系深色（红底深红、蓝底深蓝、绿底墨绿）。
- *    字用思源宋体（Black 金字 / Bold 白字），子集里没有的字退思源黑体。
- *    - 个人版：头像 216（金边圆）＋ 姓名 124（金）＋ 职务 60（白，跟在姓名后面）＋ 公司 72（白）
- *    - 公司版：标志 216（白底圆角）＋ 公司 88（金）＋「姓名 敬贺」80（白）
- *    - 纯祝福：署名一行 88（金）
- *    字号下限：姓名 96、公司 56——放不下先换两行，两行还放不下才往下减，减到下限为止（到下限还放不下才截短加「…」）。
- * 2) 祝福图一律不画「AI生成」标识（不动全局 ai_badge 开关，活动海报照旧）。
- * 3) photo 大照片版：拱门金框 x474 y600 560×700 放本人胸像；左边按节日的祝福语（金 94 ＋ 白 66）；
- *    底部信息带 y1298 起：姓名 132（金）＋ 职务 62、公司 66、电话 46（金）、标志 172。
+ * 2) photo 大照片版（要有抠好的人像；没有就按个人版出）：人像在右（头顶约 y590、脸宽约 260，后面一层淡淡的暖光），
+ *    腰部被底部信息带（y1298 起）盖住；左边按节日的祝福语；信息带：姓名 132 ＋ 公司 66，右边标志 172、电话 46（名片公开电话才印）。
+ * 3) 祝福图一律不画「AI生成」标识（不动全局 ai_badge 开关，活动海报照旧）。
  */
 import { ImageResponse } from 'next/og';
 import { measure, type Metrics } from './fontMetrics';
@@ -63,38 +53,114 @@ function hslToRgb(h: number, s: number, l: number): [number, number, number] {
   };
   return [f(h + 1 / 3), f(h), f(h - 1 / 3)].map((x) => Math.round(x * 255)) as [number, number, number];
 }
-/**
- * 落款带颜色：取底图的主色相（按饱和度×暗度加权的色相直方图，免得金字、灯光把蓝夜景平均成棕色）→ 同色相的深色。
- * 底图几乎没颜色（灰白）时给近黑的深灰。
- */
-export async function bandColor(img: Buffer): Promise<[number, number, number]> {
-  const { data } = await sharp(img).resize(54, 81, { fit: 'fill' }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+type RGB = [number, number, number];
+/** 主色相：色相直方图（24 格）相邻三格合起来挑最重的一段；weight 决定看哪类像素（深色底看"饱和×暗"，明亮底看"饱和×亮"） */
+function mainHue(data: Buffer, weight: (sv: number, mx: number, h: number) => number): { hue: number; sat: number; share: number } {
   const BINS = 24;
   const wsum = new Array<number>(BINS).fill(0), ssum = new Array<number>(BINS).fill(0), hsum = new Array<number>(BINS).fill(0);
   let total = 0;
   for (let i = 0; i < data.length; i += 3) {
     const r = data[i] / 255, g = data[i + 1] / 255, b = data[i + 2] / 255;
     const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-    const sv = mx ? (mx - mn) / mx : 0;
-    if (mx === mn) continue;
+    if (mx === mn || mx < 0.12) continue; // 没颜色 / 太黑的看不出颜色
+    const sv = (mx - mn) / mx;
     const [h] = rgbToHsl(data[i], data[i + 1], data[i + 2]);
-    if (mx < 0.12) continue; // 太黑的看不出颜色
-    const wgt = sv * (1 - mx); // 饱和度 × 暗度：底色一般是大片偏暗的颜色，亮的金字、灯光压不过它
+    const wgt = weight(sv, mx, h);
     const k = Math.min(BINS - 1, Math.floor(h * BINS));
     wsum[k] += wgt; ssum[k] += sv * wgt; hsum[k] += h * wgt; total += wgt;
   }
-  if (total < data.length / 3 * 0.06) return [24, 24, 28];
-  // 相邻三格合起来挑最重的一段
   let best = 0, bestW = -1;
   for (let k = 0; k < BINS; k++) {
     const w3 = wsum[(k + BINS - 1) % BINS] + wsum[k] + wsum[(k + 1) % BINS];
     if (w3 > bestW) { bestW = w3; best = k; }
   }
-  const hue = wsum[best] ? hsum[best] / wsum[best] : best / BINS;
-  const sat = wsum[best] ? ssum[best] / wsum[best] : 0.5;
-  return hslToRgb(hue, Math.max(0.5, Math.min(0.8, sat)), 0.15);
+  // 选中的三格一起算加权平均（色相跨 0/1 时把左边那格挪一圈），免得中间那格正好是空的
+  let hw = 0, hs = 0, ss = 0;
+  for (const d of [-1, 0, 1]) {
+    const k = (best + d + BINS) % BINS;
+    if (!wsum[k]) continue;
+    let hk = hsum[k] / wsum[k];
+    if (best + d < 0) hk -= 1;
+    if (best + d >= BINS) hk += 1;
+    hw += wsum[k]; hs += hk * wsum[k]; ss += ssum[k];
+  }
+  const hue = hw ? (((hs / hw) % 1) + 1) % 1 : best / BINS;
+  return { hue, sat: hw ? ss / hw : 0.5, share: total / (data.length / 3) };
 }
-const rgba = (c: [number, number, number], a: number) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+const meanL = (data: Buffer) => {
+  let s = 0;
+  for (let i = 0; i < data.length; i += 3) s += (Math.max(data[i], data[i + 1], data[i + 2]) + Math.min(data[i], data[i + 1], data[i + 2])) / 510;
+  return s / (data.length / 3);
+};
+
+/** 色系（色相度数范围，跨 0 度的写成 a > z） */
+const FAMS: [string, number, number][] = [['red', 345, 15], ['orange', 15, 40], ['yellow', 40, 70], ['green', 70, 165], ['cyan', 165, 195], ['blue', 195, 255], ['purple', 255, 290], ['pink', 290, 345]];
+const famOf = (deg: number) => FAMS.find(([, a, z]) => (a > z ? deg >= a || deg < z : deg >= a && deg < z))![0];
+const inFam = (deg: number, fam: string[]) => fam.includes(famOf(deg));
+/**
+ * 明亮底图的带子用哪个色系：按"有颜色的面积"排（饱和度 ≥ 0.15 的像素，按饱和度加权）。
+ * 黄色多半是金字、太阳、灯光，不当底色：黄色排第一时，改用占比 ≥ 20% 的其它色系（儿童节 → 天蓝）；
+ * 没有就用粉 / 红（≥ 10%，复活节 → 浅粉）；再没有才用黄（奶油色，如新婚）。
+ */
+function lightFamily(data: Buffer): string[] {
+  const w = new Map<string, number>();
+  let tot = 0;
+  for (let i = 0; i < data.length; i += 3) {
+    const r = data[i], g = data[i + 1], b = data[i + 2];
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    if (mx === mn) continue;
+    const sv = (mx - mn) / mx;
+    if (sv < 0.15) continue;
+    const f = famOf(rgbToHsl(r, g, b)[0] * 360);
+    w.set(f, (w.get(f) ?? 0) + sv); tot += sv;
+  }
+  const rank = Array.from(w.entries()).sort((a, b) => b[1] - a[1]);
+  if (!rank.length || rank[0][0] !== 'yellow') return rank.length ? [rank[0][0]] : ['yellow'];
+  const other = rank.find(([f, v]) => f !== 'yellow' && f !== 'orange' && v >= tot * 0.2);
+  if (other) return [other[0]];
+  const pink = (w.get('red') ?? 0) + (w.get('pink') ?? 0);
+  if (pink >= tot * 0.1) return ['red', 'pink'];
+  return ['yellow'];
+}
+
+/** 落款带配色 */
+export type Theme = {
+  mode: 'dark' | 'light';
+  top: RGB; bottom: RGB; // 带子渐变：上 → 下
+  name: string; text: string; line: string; // 姓名 / 大字、其余字、顶边细线
+  shadow: string; // 字的投影（浅色带不加）
+};
+/** 明亮底图的门槛：底图下半部和整张的平均亮度各占一半（生日 0.63、女神节 0.70……；早安 0.56、感谢 0.54 还算深色） */
+export const LIGHT_AT = 0.575;
+
+/**
+ * 按底图配落款带（指令 168-1）：
+ * - 深色底图：主色相（饱和×暗加权，免得金字、灯光把蓝夜景平均成棕色）的深色，上 L0.24 → 下 L0.11 渐变，顶边细金线，金 / 白字。
+ *   几乎没颜色（灰白）的给近黑深灰。
+ * - 明亮底图：主色相（饱和×亮加权：粉、天蓝、嫩绿）的浅色带，上 L0.90 → 下 L0.80，同色相的深色字（不发黑、不发脏）。
+ */
+export async function bandTheme(img: Buffer): Promise<Theme> {
+  const all = await sharp(img).resize(54, 81, { fit: 'fill' }).removeAlpha().raw().toBuffer();
+  const low = all.subarray(50 * 54 * 3); // 下面 31/81（约 y1000 以下，落款带一带）
+  const bright = (meanL(all) + meanL(low)) / 2;
+  if (bright >= LIGHT_AT) {
+    const fam = lightFamily(all);
+    const m = mainHue(all, (sv, mx, h) => (inFam(h * 360, fam) ? sv * mx : 0));
+    const s = Math.max(0.45, Math.min(0.7, m.sat));
+    if (m.share < 0.04) return { mode: 'light', top: [242, 238, 232], bottom: [224, 218, 208], name: '#5A3E1B', text: '#2E2A26', line: 'rgba(90,62,27,0.55)', shadow: 'none' };
+    const deep = hslToRgb(m.hue, Math.min(0.7, s + 0.1), 0.3);
+    return {
+      mode: 'light', top: hslToRgb(m.hue, s, 0.9), bottom: hslToRgb(m.hue, s, 0.8),
+      name: rgb(deep), text: rgb(hslToRgb(m.hue, 0.35, 0.17)), line: rgba(deep, 0.55), shadow: 'none'
+    };
+  }
+  const m = mainHue(all, (sv, mx) => sv * (1 - mx));
+  if (m.share < 0.06) return { mode: 'dark', top: [46, 46, 52], bottom: [18, 18, 22], name: GOLD, text: WHITE, line: GOLD, shadow: '0 2px 6px rgba(0,0,0,0.35)' };
+  const s = Math.max(0.62, Math.min(0.85, m.sat)); // 饱和度下限高一点：深红、深蓝要正，不发灰发褐
+  return { mode: 'dark', top: hslToRgb(m.hue, s, 0.24), bottom: hslToRgb(m.hue, s, 0.11), name: GOLD, text: WHITE, line: GOLD, shadow: '0 2px 6px rgba(0,0,0,0.35)' };
+}
+const rgba = (c: RGB, a: number) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+const rgb = (c: RGB) => `rgb(${c[0]},${c[1]},${c[2]})`;
 
 // ── 字体、量字、排行 ─────────────────────────────────────────────────
 type Faces = { black: Metrics; bold: Metrics; sans: Metrics; files: { name: string; data: Buffer; weight: 700 | 900; style: 'normal' }[] };
@@ -164,7 +230,7 @@ function clip(F: Faces, wt: Weight, text: string, size: number, w: number): stri
   return s.join('').trimEnd() + '…';
 }
 
-export type Row = { text: string; size: number; min: number; wt: Weight; color: string; lines: 1 | 2; gap?: number; /** 姓名：最后才减 */ keep?: boolean };
+export type Row = { text: string; size: number; min: number; wt: Weight; color: string; lines: 1 | 2 | 3; gap?: number; /** 姓名：最后才减 */ keep?: boolean };
 export type Laid = { lines: string[]; size: number; wt: Weight; color: string; gap: number; width: number; height: number };
 
 /** 在给定字号下排一个字段：一行放得下就一行；不行折成不超过 r.lines 行；还不行返回 null */
@@ -176,10 +242,10 @@ function tryRow(F: Faces, r: Row, size: number, w: number): string[] | null {
 }
 function laidRow(F: Faces, r: Row, size: number, w: number): Laid {
   let lines = tryRow(F, r, size, w);
-  // 到下限两行还放不下（很长的英文公司名）：宁可折第三行，也不截掉
-  if (!lines && r.lines === 2 && size <= r.min) {
-    const three = wrapText(F, r.wt, r.text, size, w);
-    if (three.length <= 3 && three.every((x) => mw(F, r.wt, x, size) <= w)) lines = three;
+  // 到下限还放不下（很长的英文公司名）：宁可多折一行，也不截掉
+  if (!lines && r.lines >= 2 && size <= r.min) {
+    const more = wrapText(F, r.wt, r.text, size, w);
+    if (more.length <= r.lines + 1 && more.every((x) => mw(F, r.wt, x, size) <= w)) lines = more;
   }
   if (!lines) {
     // 到下限还放不下：留前 r.lines 行，最后一行截短加「…」
@@ -214,12 +280,17 @@ export function layoutRows(F: Faces, rows: Row[], w: number, maxH: number, grow 
   return { laid, h: Math.max(maxH, Math.min(maxH + grow, laid.reduce((a, l) => a + l.height, 0))) };
 }
 
-function Rows({ laid, align }: { laid: Laid[]; align: 'flex-start' | 'center' }) {
+type Ink = { name: string; text: string; shadow: string };
+const DARK_INK: Ink = { name: GOLD, text: WHITE, shadow: '0 2px 6px rgba(0,0,0,0.35)' };
+/** planBand 里金色 = 「大字」、白色 = 「其余字」；画的时候按带子配色换成实际颜色 */
+const inkOf = (c: string, ink: Ink) => (c === GOLD ? ink.name : c === WHITE ? ink.text : c);
+
+function Rows({ laid, align, ink = DARK_INK }: { laid: Laid[]; align: 'flex-start' | 'center'; ink?: Ink }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: align }}>
       {laid.flatMap((l, i) =>
         l.lines.map((t, j) => (
-          <div key={`${i}-${j}`} style={{ display: 'flex', marginTop: j === 0 ? l.gap : 0, height: Math.round(l.size * LH), alignItems: 'center', fontSize: l.size, fontWeight: l.wt, color: l.color, lineHeight: `${Math.round(l.size * LH)}px`, whiteSpace: 'nowrap', textShadow: '0 2px 6px rgba(0,0,0,0.35)' }}>{t}</div>
+          <div key={`${i}-${j}`} style={{ display: 'flex', marginTop: j === 0 ? l.gap : 0, height: Math.round(l.size * LH), alignItems: 'center', fontSize: l.size, fontWeight: l.wt, color: inkOf(l.color, ink), lineHeight: `${Math.round(l.size * LH)}px`, whiteSpace: 'nowrap', ...(ink.shadow !== 'none' ? { textShadow: ink.shadow } : {}) }}>{t}</div>
         ))
       )}
     </div>
@@ -227,6 +298,23 @@ function Rows({ laid, align }: { laid: Laid[]; align: 'flex-start' | 'center' })
 }
 
 const dataUrl = (b: Buffer, mime: string) => `data:${mime};base64,${b.toString('base64')}`;
+
+// ── 抠像人像 ─────────────────────────────────────────────────────────
+export type Face = { x: number; y: number; w: number; h: number };
+/** 抠好的透明底人像（已裁到人像外框；face = 脸在图里的位置） */
+export type Portrait = { png: Buffer; w: number; h: number; face: Face };
+
+/** 人像放哪：脸宽缩放到 faceW，人像顶边（头顶）放在 top，脸中心对准 cx。返回画的位置和大小（超出画面的部分自然裁掉） */
+export function placePortrait(p: Pick<Portrait, 'w' | 'h' | 'face'>, faceW: number, top: number, cx: number) {
+  const k = faceW / p.face.w;
+  return { left: Math.round(cx - (p.face.x + p.face.w / 2) * k), top: Math.round(top), width: Math.round(p.w * k), height: Math.round(p.h * k) };
+}
+/** 个人版：人像在左下（头顶约 y1040），字在右侧 x 500 起 */
+export const PERSONAL_PIC = { faceW: 175, top: 1040, cx: 262, textLeft: 500 };
+
+function PortraitImg({ p, at }: { p: Portrait; at: ReturnType<typeof placePortrait> }) {
+  return <img src={dataUrl(p.png, 'image/png')} width={at.width} height={at.height} style={{ position: 'absolute', left: at.left, top: at.top, width: at.width, height: at.height }} />;
+}
 
 // ── 三种落款带 ───────────────────────────────────────────────────────
 export type BandStyle = 'plain' | 'company' | 'personal';
@@ -236,17 +324,30 @@ export type BandInput = {
   /** 纯祝福的署名 / 公司版第二行 / 个人版加的一行（用户自己写的；没写 null） */
   line: string | null; defaultLine: string | null; fallbackLine: string;
   logo: Buffer | null;
+  /** 个人版用：抠好的人像（没有 null） */
+  portrait?: Portrait | null;
 };
-export const BAND = { top: 1290, fade: 140, pic: 216, gap: 44, side: 64, padY: 20, grow: 100 };
+export const BAND = { top: 1290, fade: 140, pic: 216, gap: 44, side: 64, padY: 20, grow: 100, growPic: 220 };
+const LINE_W = 3; // 深色带顶边细金线
 
 /** 排落款带（不出图，测试也用）：要画的字段 → 字号、折行、带子顶边 */
-export async function planBand(o: Omit<BandInput, 'image'>) {
+export async function planBand(o: Omit<BandInput, 'image' | 'portrait'> & { portrait?: unknown }) {
   const F = await faces();
   const c = o.card;
+  const pic = o.style === 'personal' && !!o.portrait;
   let logo: Buffer | null = null;
   let rows: Row[] = [];
   if (o.style === 'plain') {
-    rows = [{ text: o.line ?? o.defaultLine ?? o.fallbackLine, size: 88, min: 56, wt: 900, color: GOLD, lines: 2 }];
+    // 指令 168-2：没自己写落款、默认落款「公司 姓名 敬贺」一行放不下时，固定两行：公司 / 姓名 敬贺（不让公司后半截和人名拼一行）
+    const sig = c.name ? `${c.name} 敬贺` : null;
+    const oneLine = o.line ?? o.defaultLine ?? o.fallbackLine;
+    const textW = W - BAND.side * 2;
+    if (!o.line && c.company && sig && mw(F, 900, oneLine, 88) > textW) {
+      rows = [
+        { text: c.company, size: 88, min: 56, wt: 900, color: GOLD, lines: 2 },
+        { text: sig, size: 80, min: 56, wt: 700, color: WHITE, lines: 1, gap: 6 }
+      ];
+    } else rows = [{ text: oneLine, size: 88, min: 56, wt: 900, color: GOLD, lines: 2 }];
   } else if (o.style === 'company') {
     logo = o.logo;
     const sig = o.line ?? (c.name ? `${c.name} 敬贺` : null);
@@ -254,46 +355,189 @@ export async function planBand(o: Omit<BandInput, 'image'>) {
     if (sig) rows.push(c.company ? { text: sig, size: 80, min: 56, wt: 700, color: WHITE, lines: 2, gap: 6 } : { text: sig, size: 88, min: 56, wt: 900, color: GOLD, lines: 2 });
   } else {
     if (c.name) rows.push({ text: c.name, size: 150, min: 96, wt: 900, color: GOLD, lines: 2, keep: true });
-    if (c.company) rows.push({ text: c.company, size: 72, min: 56, wt: 700, color: WHITE, lines: 2, gap: 4 });
-    if (o.line) rows.push({ text: o.line, size: 52, min: 40, wt: 700, color: WHITE, lines: 1, gap: 6 });
+    // 有人像时字挤在右边（约 516 宽）：长英文公司名允许折到三四行，不截断
+    if (c.company) rows.push({ text: c.company, size: 72, min: 56, wt: 700, color: WHITE, lines: pic ? 3 : 2, gap: 4 });
+    // 指令 168-3：自写落款不小于 48（放不下先折两行）
+    if (o.line) rows.push({ text: o.line, size: 56, min: 48, wt: 700, color: WHITE, lines: 2, gap: 6 });
   }
   if (!rows.length && !logo) rows = [{ text: o.fallbackLine, size: 88, min: 56, wt: 900, color: GOLD, lines: 2 }];
   const picSize = logo ? BAND.pic : 0;
-  const textW = W - BAND.side * 2 - (logo ? picSize + BAND.gap : 0);
+  const textW = pic ? W - BAND.side - PERSONAL_PIC.textLeft : W - BAND.side * 2 - (logo ? picSize + BAND.gap : 0);
   // 落款带 y 1290 起；字多（如英文长公司名折两行）时带子先往上长（最多 100 px），还放不下才减公司字号，姓名最后才减
-  const fit = layoutRows(F, rows, textW, H - BAND.top - BAND.padY * 2, BAND.grow);
+  // 有人像时带子可以往上长到约 y1070（人像画在带子前面，头顶 1040，不会被盖住）
+  const fit = layoutRows(F, rows, textW, H - BAND.top - BAND.padY * 2, pic ? BAND.growPic : BAND.grow);
   const top = H - fit.h - BAND.padY * 2;
-  return { F, logo, picSize, laid: fit.laid, top };
+  return { F, logo, picSize, laid: fit.laid, top, pic };
+}
+
+/** 落款带底色：上面渐变过渡 ＋ 带子（上浅下深）＋ 顶边细线 */
+function BandBg({ th, top, fade }: { th: Theme; top: number; fade: number }) {
+  return (
+    <>
+      <div style={{ position: 'absolute', left: 0, top: top - fade, width: W, height: fade, display: 'flex', backgroundImage: `linear-gradient(to bottom, ${rgba(th.top, 0)}, ${rgba(th.top, th.mode === 'dark' ? 0.92 : 0.85)})` }} />
+      <div style={{ position: 'absolute', left: 0, top, width: W, height: H - top, display: 'flex', backgroundImage: `linear-gradient(to bottom, ${rgb(th.top)}, ${rgb(th.bottom)})` }} />
+      <div style={{ position: 'absolute', left: 0, top, width: W, height: LINE_W, display: 'flex', background: th.line }} />
+    </>
+  );
+}
+
+async function toPng(node: JSX.Element, F: Faces): Promise<Buffer> {
+  const res = new ImageResponse(node, { width: W, height: H, fonts: F.files });
+  return Buffer.from(await res.arrayBuffer());
 }
 
 export async function renderBand(o: BandInput): Promise<Buffer> {
-  const [{ F, logo, picSize, laid, top }, col] = await Promise.all([planBand(o), bandColor(o.image)]);
+  const [{ F, logo, picSize, laid, top, pic }, th] = await Promise.all([planBand(o), bandTheme(o.image)]);
+  const ink: Ink = { name: th.name, text: th.text, shadow: th.shadow };
   const bandH = H - top;
   const colW = Math.ceil(Math.max(0, ...laid.map((l) => l.width))) + 4;
   const groupW = (logo ? picSize + (laid.length ? BAND.gap : 0) : 0) + (laid.length ? colW : 0);
-  const left = Math.max(BAND.side, Math.round((W - groupW) / 2));
+  const left = pic ? PERSONAL_PIC.textLeft : Math.max(BAND.side, Math.round((W - groupW) / 2));
+  const portrait = pic ? o.portrait! : null;
+  const at = portrait ? placePortrait(portrait, PERSONAL_PIC.faceW, PERSONAL_PIC.top, PERSONAL_PIC.cx) : null;
 
-  const res = new ImageResponse(
-    (
-      <div style={{ width: W, height: H, display: 'flex', position: 'relative', fontFamily: 'NotoSerifSC, NotoSansSC' }}>
-        <img src={dataUrl(o.image, 'image/jpeg')} width={W} height={H} style={{ position: 'absolute', left: 0, top: 0, width: W, height: H }} />
-        <div style={{ position: 'absolute', left: 0, top: top - BAND.fade, width: W, height: BAND.fade, display: 'flex', backgroundImage: `linear-gradient(to bottom, ${rgba(col, 0)}, ${rgba(col, 1)})` }} />
-        <div style={{ position: 'absolute', left: 0, top: top - 1, width: W, height: bandH + 1, display: 'flex', background: rgba(col, 1) }} />
-        <div style={{ position: 'absolute', left, top, width: groupW, height: bandH, display: 'flex', flexDirection: 'row', alignItems: 'center' }}>
-          {logo && (
-            <div style={{ display: 'flex', width: picSize, height: picSize, flexShrink: 0, marginRight: laid.length ? BAND.gap : 0, borderRadius: 28, background: WHITE, padding: 18, boxShadow: '0 6px 18px rgba(0,0,0,0.35)' }}>
-              <img src={dataUrl(logo, 'image/png')} width={picSize - 36} height={picSize - 36} />
-            </div>
-          )}
-          {!!laid.length && (
-            <div style={{ display: 'flex', width: colW, justifyContent: logo ? 'flex-start' : 'center' }}>
-              <Rows laid={laid} align={logo ? 'flex-start' : 'center'} />
-            </div>
-          )}
-        </div>
+  return toPng(
+    <div style={{ width: W, height: H, display: 'flex', position: 'relative', fontFamily: 'NotoSerifSC, NotoSansSC' }}>
+      <img src={dataUrl(o.image, 'image/jpeg')} width={W} height={H} style={{ position: 'absolute', left: 0, top: 0, width: W, height: H }} />
+      <BandBg th={th} top={top} fade={BAND.fade} />
+      {portrait && at && <PortraitImg p={portrait} at={at} />}
+      <div style={{ position: 'absolute', left, top: top + LINE_W, width: pic ? W - BAND.side - left : groupW, height: bandH - LINE_W, display: 'flex', flexDirection: 'row', alignItems: 'center' }}>
+        {logo && (
+          <div style={{ display: 'flex', width: picSize, height: picSize, flexShrink: 0, marginRight: laid.length ? BAND.gap : 0, borderRadius: 28, background: WHITE, padding: 18, boxShadow: '0 6px 18px rgba(0,0,0,0.35)' }}>
+            <img src={dataUrl(logo, 'image/png')} width={picSize - 36} height={picSize - 36} />
+          </div>
+        )}
+        {!!laid.length && (
+          <div style={{ display: 'flex', width: colW, justifyContent: logo || pic ? 'flex-start' : 'center' }}>
+            <Rows laid={laid} align={logo || pic ? 'flex-start' : 'center'} ink={ink} />
+          </div>
+        )}
       </div>
-    ),
-    { width: W, height: H, fonts: F.files }
+    </div>,
+    F
   );
-  return Buffer.from(await res.arrayBuffer());
+}
+
+// ── 大照片版 ─────────────────────────────────────────────────────────
+/** 人像（右边，头顶约 y590、脸宽约 260）、信息带（y1298 起）、左边祝福语区 */
+export const PHOTO = { faceW: 260, top: 590, cx: 772, band: 1298, logo: 172, side: 60, leftW: 300, phraseTop: 700 };
+
+/** 左边祝福语：大字两行 ＋ 小字两行，按节日配（分类 key → 句子）；没配的用通用句 */
+const PHRASES: Record<string, [string[], string[]]> = {
+  greet_christmas: [['感恩', '有您'], ['平安喜乐', '万事顺遂']],
+  greet_newyear: [['新年', '快乐'], ['万事顺意', '前程似锦']],
+  greet_springfest: [['新春', '大吉'], ['阖家幸福', '万事如意']],
+  greet_lantern: [['元宵', '安康'], ['团团圆圆', '花好月圆']],
+  greet_thanksgiving: [['感恩', '有您'], ['一路同行', '温暖相伴']],
+  greet_valentines: [['浪漫', '甜蜜'], ['爱意满满', '幸福长久']],
+  greet_womens_day: [['节日', '快乐'], ['美丽自信', '闪耀如光']],
+  greet_st_patricks: [['好运', '常伴'], ['幸运满满', '喜乐安康']],
+  greet_easter: [['春暖', '花开'], ['希望常在', '平安喜乐']],
+  greet_mothers_day: [['感恩', '母爱'], ['温暖相伴', '健康长寿']],
+  greet_memorial_day: [['缅怀', '致敬'], ['铭记英雄', '珍惜和平']],
+  greet_childrens_day: [['童心', '快乐'], ['快乐成长', '天天开心']],
+  greet_dragon_boat: [['端午', '安康'], ['粽香情浓', '顺遂无忧']],
+  greet_fathers_day: [['感恩', '父爱'], ['如山厚重', '健康长寿']],
+  greet_july4: [['节日', '快乐'], ['自由欢庆', '阖家欢聚']],
+  greet_qixi: [['七夕', '快乐'], ['相知相守', '情深意长']],
+  greet_labor_day: [['致敬', '劳动'], ['辛勤付出', '收获满满']],
+  greet_mid_autumn: [['中秋', '团圆'], ['月圆人圆', '阖家安康']],
+  greet_double_ninth: [['重阳', '安康'], ['敬老爱老', '福寿绵长']],
+  greet_halloween: [['万圣', '快乐'], ['开心不停', '好运连连']],
+  greet_veterans_day: [['致敬', '老兵'], ['感谢守护', '铭记付出']],
+  greet_winter_solstice: [['冬至', '安康'], ['温暖相伴', '吉祥如意']],
+  greet_birthday: [['生日', '快乐'], ['心想事成', '岁岁平安']],
+  greet_housewarming: [['乔迁', '之喜'], ['新居安好', '福满家门']],
+  greet_morning: [['早安', '美好'], ['元气满满', '诸事顺利']],
+  greet_opening: [['开业', '大吉'], ['生意兴隆', '鸿图大展']],
+  greet_prenewyear: [['辞旧', '迎新'], ['一年辛苦', '来年更好']],
+  greet_thanks: [['感谢', '有您'], ['一路支持', '铭记于心']],
+  greet_wedding: [['新婚', '快乐'], ['百年好合', '永结同心']]
+};
+const PHRASE_DEFAULT: [string[], string[]] = [['节日', '快乐'], ['平安喜乐', '万事如意']];
+export const photoPhrase = (categoryKey: string | null | undefined) => (categoryKey && PHRASES[categoryKey]) || PHRASE_DEFAULT;
+export const PHRASE_KEYS = Object.keys(PHRASES);
+
+/** 电话：+1 美国号 → 949-787-8888；+86 → 138 1234 5678；别的原样 */
+export function prettyPhone(e164: string | null): string | null {
+  if (!e164) return null;
+  const us = e164.match(/^\+1(\d{3})(\d{3})(\d{4})$/);
+  if (us) return `${us[1]}-${us[2]}-${us[3]}`;
+  const cn = e164.match(/^\+86(\d{3})(\d{4})(\d{4})$/);
+  if (cn) return `${cn[1]} ${cn[2]} ${cn[3]}`;
+  return e164;
+}
+
+export type PhotoInput = {
+  image: Buffer; categoryKey: string | null; line: string | null;
+  card: { name: string | null; company: string | null; phone: string | null };
+  portrait: Portrait; logo: Buffer | null;
+};
+
+export async function renderPhoto(o: PhotoInput): Promise<Buffer> {
+  const [F, th] = await Promise.all([faces(), bandTheme(o.image)]);
+  const ink: Ink = { name: th.name, text: th.text, shadow: th.shadow };
+  const c = o.card;
+  const [big, small0] = photoPhrase(o.categoryKey);
+  // 用户自己写了一句：替换小字两句（逗号、空格处断行，最多三行）
+  const lw = PHOTO.leftW;
+  // 自写的一句不小于 48（指令 168-3）：先按标点分句，一句太长再折行，最多 4 行
+  const small = o.line
+    ? o.line.split(/[，,；;、\s]+/).filter(Boolean).flatMap((t) => (mw(F, 700, t, 48) > lw ? wrapText(F, 700, t, 48, lw) : [t])).slice(0, 4)
+    : small0;
+  const bigSize = Math.min(96, ...big.map((t) => Math.floor((96 * lw) / Math.max(1, mw(F, 900, t, 96)))));
+  const smallSize = Math.max(48, Math.min(66, ...small.map((t) => Math.floor((66 * lw) / Math.max(1, mw(F, 700, t, 66))))));
+
+  // 信息带：左边姓名 / 公司，右边标志 ＋ 电话
+  const phone = prettyPhone(c.phone);
+  const phoneSize = 46;
+  const phoneW = phone ? Math.ceil(mw(F, 700, phone, phoneSize)) : 0;
+  const rightW = Math.max(o.logo ? PHOTO.logo : 0, phoneW);
+  const bandH = H - PHOTO.band;
+  const textW = W - PHOTO.side * 2 - (rightW ? rightW + 30 : 0);
+  const rows: Row[] = [];
+  if (c.name) rows.push({ text: c.name, size: 132, min: 96, wt: 900, color: GOLD, lines: 2, keep: true });
+  if (c.company) rows.push({ text: c.company, size: 66, min: 56, wt: 700, color: WHITE, lines: 2, gap: 2 });
+  if (!rows.length) rows.push({ text: '祝您节日快乐', size: 88, min: 56, wt: 900, color: GOLD, lines: 1 });
+  const fit = layoutRows(F, rows, textW, bandH - 16, 0); // 姓名尽量保住 132：长公司名折两行时先减公司（到 56）
+  const at = placePortrait(o.portrait, PHOTO.faceW, PHOTO.top, PHOTO.cx);
+  const glowC = th.mode === 'dark' ? '255,206,140' : '255,255,255';
+  const shade = th.mode === 'dark' ? th.bottom : th.top; // 左边祝福语下面垫一层，好读
+  const sh = ink.shadow !== 'none' ? { textShadow: '0 3px 8px rgba(0,0,0,0.45)' } : {};
+
+  return toPng(
+    <div style={{ width: W, height: H, display: 'flex', position: 'relative', fontFamily: 'NotoSerifSC, NotoSansSC' }}>
+      <img src={dataUrl(o.image, 'image/jpeg')} width={W} height={H} style={{ position: 'absolute', left: 0, top: 0, width: W, height: H }} />
+      <div style={{ position: 'absolute', left: 0, top: PHOTO.phraseTop - 80, width: 560, height: PHOTO.band - PHOTO.phraseTop + 80, display: 'flex', backgroundImage: `linear-gradient(to right, ${rgba(shade, 0.62)}, ${rgba(shade, 0.35)} 60%, ${rgba(shade, 0)})` }} />
+      {/* 人像后面一层淡淡的暖光 */}
+      <div style={{ position: 'absolute', left: PHOTO.cx - 360, top: PHOTO.top - 120, width: 720, height: 900, display: 'flex', backgroundImage: `radial-gradient(closest-side, rgba(${glowC},0.42), rgba(${glowC},0.16) 60%, rgba(${glowC},0))` }} />
+      <PortraitImg p={o.portrait} at={at} />
+      {/* 左边祝福语 */}
+      <div style={{ position: 'absolute', left: PHOTO.side, top: PHOTO.phraseTop, width: lw, height: PHOTO.band - PHOTO.phraseTop - 40, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+        {big.map((t, i) => (
+          <div key={`g${i}`} style={{ display: 'flex', fontSize: bigSize, fontWeight: 900, color: ink.name, height: Math.round(bigSize * 1.24), lineHeight: `${Math.round(bigSize * 1.24)}px`, whiteSpace: 'nowrap', ...sh }}>{t}</div>
+        ))}
+        <div style={{ display: 'flex', width: 190, height: 4, background: th.line, marginTop: 24, marginBottom: 28 }} />
+        {small.map((t, i) => (
+          <div key={`w${i}`} style={{ display: 'flex', fontSize: smallSize, fontWeight: 700, color: ink.text, height: Math.round(smallSize * 1.4), lineHeight: `${Math.round(smallSize * 1.4)}px`, whiteSpace: 'nowrap', ...sh }}>{t}</div>
+        ))}
+      </div>
+      {/* 底部信息带（盖住人像腰部） */}
+      <BandBg th={th} top={PHOTO.band} fade={0} />
+      <div style={{ position: 'absolute', left: PHOTO.side, top: PHOTO.band + LINE_W, width: textW, height: bandH - LINE_W, display: 'flex', alignItems: 'center' }}>
+        <Rows laid={fit.laid} align="flex-start" ink={ink} />
+      </div>
+      {!!rightW && (
+        <div style={{ position: 'absolute', left: W - PHOTO.side - rightW, top: PHOTO.band + 26, width: rightW, height: bandH - 52, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', justifyContent: o.logo ? 'space-between' : 'flex-end' }}>
+          {o.logo && (
+            <div style={{ display: 'flex', width: PHOTO.logo, height: PHOTO.logo, borderRadius: 24, background: WHITE, padding: 14, boxShadow: '0 6px 18px rgba(0,0,0,0.35)' }}>
+              <img src={dataUrl(o.logo, 'image/png')} width={PHOTO.logo - 28} height={PHOTO.logo - 28} />
+            </div>
+          )}
+          {phone && <div style={{ display: 'flex', fontSize: phoneSize, fontWeight: 700, color: ink.name, height: Math.round(phoneSize * 1.3), lineHeight: `${Math.round(phoneSize * 1.3)}px`, whiteSpace: 'nowrap' }}>{phone}</div>}
+        </div>
+      )}
+    </div>,
+    F
+  );
 }

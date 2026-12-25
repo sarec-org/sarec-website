@@ -1,12 +1,13 @@
 /**
- * 指令 167 第一步：祝福图落款带的排版规则（不连库，纯函数 ＋ 出一张图）。
+ * 指令 167 / 168：祝福图落款带的排版规则、配色、抠像清理（不连库，纯函数 ＋ 出图）。
  * 跑法：pnpm dlx tsx scripts/crm-greeting-art-tests.ts
  */
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import React from 'react';
 (globalThis as unknown as { React: typeof React }).React = React;
-import { planBand, bandColor } from '@/lib/org/greetingArt';
+import { planBand, bandTheme, placePortrait, PERSONAL_PIC } from '@/lib/org/greetingArt';
+import { cleanCutout } from '@/lib/crm/portrait';
 import { renderGreeting, STYLES } from '@/lib/org/greetings';
 
 const base = { line: null, defaultLine: null, fallbackLine: '祝您节日快乐', logo: null };
@@ -36,10 +37,25 @@ const ok = (name: string) => { n++; console.log('✓', name); };
   assert.ok(p.laid.every((l) => l.size >= 56)); assert.equal(p.laid[0].lines.join(' '), long);
   ok('公司版：公司 88、敬贺 80；长英文公司名 ≥56 不截断');
 
-  // 4 纯祝福：一行 88
+  // 4 纯祝福：一行 88；「公司 姓名 敬贺」一行放不下 → 固定两行：公司 / 姓名 敬贺（指令 168-2）
   p = await planBand({ ...base, style: 'plain', card: { name: '王东', company: null }, defaultLine: '王东 敬贺' });
   assert.equal(p.laid[0].size, 88); assert.deepEqual(p.laid[0].lines, ['王东 敬贺']);
-  ok('纯祝福：署名一行 88');
+  const co = 'Sino -American Real Estate chamber';
+  p = await planBand({ ...base, style: 'plain', card: { name: '王东', company: co }, defaultLine: `${co} 王东 敬贺` });
+  assert.equal(p.laid.length, 2); assert.equal(p.laid[0].lines.join(' '), co); assert.deepEqual(p.laid[1].lines, ['王东 敬贺']);
+  assert.ok(!p.laid[0].lines.some((l) => l.includes('王东')));
+  p = await planBand({ ...base, style: 'plain', card: { name: '王东', company: '中美房地产商会' }, defaultLine: '中美房地产商会 王东 敬贺' });
+  assert.deepEqual(p.laid.map((l) => l.lines.join('|')), ['中美房地产商会', '王东 敬贺']);
+  p = await planBand({ ...base, style: 'plain', card: { name: '王东', company: '中美商会' }, defaultLine: '中美商会 王东 敬贺' });
+  assert.equal(p.laid.length, 1); assert.deepEqual(p.laid[0].lines, ['中美商会 王东 敬贺']);
+  ok('纯祝福：一行 88；放不下固定两行「公司 / 姓名 敬贺」，人名不和公司拼一行');
+
+  // 4b 个人版自写落款：不小于 48（指令 168-3）
+  p = await planBand({ ...base, style: 'personal', card: { name: '王东', company: co }, line: '感谢一路同行，祝您新年快乐万事如意' });
+  assert.ok(p.laid[2].size >= 48);
+  p = await planBand({ ...base, style: 'personal', card: { name: '王东', company: co }, line: '感谢一路同行', portrait: {} });
+  assert.ok(p.laid.every((l) => l.size >= 48)); assert.ok(p.pic);
+  ok('个人版自写落款 ≥48（有人像、字挤在右边也一样）');
 
   // 5 什么都没有：出兜底句，不空着
   p = await planBand({ ...base, style: 'personal', card: { name: null, company: null } });
@@ -53,23 +69,57 @@ const ok = (name: string) => { n++; console.log('✓', name); };
   }
   ok('三字、四字姓名：一行 150');
 
-  // 7 底色：红底深红、蓝底深蓝、绿底墨绿
+  // 7 配色：深色底 → 同色系深色带（金字）；明亮底（粉、天蓝）→ 同色系浅色带（深色字），不出近黑、深褐（指令 168-1）
   const solid = (r: number, g: number, b: number) => sharp({ create: { width: 108, height: 162, channels: 3, background: { r, g, b } } }).jpeg().toBuffer();
   const hueOf = ([r, g, b]: number[]) => (r >= g && r >= b ? 'red' : g >= b ? 'green' : 'blue');
-  assert.equal(hueOf(await bandColor(await solid(200, 30, 40))), 'red');
-  assert.equal(hueOf(await bandColor(await solid(30, 60, 170))), 'blue');
-  assert.equal(hueOf(await bandColor(await solid(40, 150, 60))), 'green');
-  for (const c of [await bandColor(await solid(200, 30, 40)), await bandColor(await solid(30, 60, 170))]) assert.ok(Math.max(...c) < 90, '要是深色');
-  ok('落款带颜色：红→深红、蓝→深蓝、绿→墨绿');
+  for (const [c, want] of [[[150, 20, 30], 'red'], [[20, 40, 120], 'blue'], [[30, 110, 40], 'green']] as const) {
+    const t = await bandTheme(await solid(c[0], c[1], c[2]));
+    assert.equal(t.mode, 'dark'); assert.equal(hueOf(t.top), want); assert.ok(Math.max(...t.bottom) < 70 && Math.max(...t.top) < 130, '要是深色');
+  }
+  const pink = await bandTheme(await solid(245, 180, 200)), sky = await bandTheme(await solid(160, 210, 245));
+  assert.equal(pink.mode, 'light'); assert.equal(sky.mode, 'light');
+  assert.equal(hueOf(pink.top), 'red'); assert.equal(hueOf(sky.top), 'blue');
+  assert.ok(Math.min(...pink.top) > 180 && Math.min(...sky.top) > 180, '浅色带');
+  ok('配色：深色底深色带、粉底浅粉带、天蓝底浅蓝带');
 
-  // 8 出图：三种样式都是 1080×1620 PNG（不画「AI生成」：出图不再接受 badge 参数）
+  // 7b 人像位置：脸宽缩放到目标、头顶对齐
+  const at = placePortrait({ w: 600, h: 800, face: { x: 250, y: 30, w: 150, h: 150 } }, PERSONAL_PIC.faceW, PERSONAL_PIC.top, PERSONAL_PIC.cx);
+  assert.equal(at.top, 1040); assert.equal(Math.round(at.width / 600 * 150), PERSONAL_PIC.faceW);
+  assert.equal(Math.round(at.left + (250 + 75) * at.width / 600), PERSONAL_PIC.cx);
+  ok('人像位置：脸宽 175、头顶 1040、脸中心对准');
+
+  // 7c 抠像清理：半透明的背景光圈、离开身体的小块去掉；人留下并裁到外框；没有人 / 脸不在人身上判不合格
+  const W0 = 400, H0 = 500, raw = Buffer.alloc(W0 * H0 * 4);
+  const setA = (x: number, y: number, a: number) => { const i = (y * W0 + x) * 4; raw[i] = 40; raw[i + 1] = 40; raw[i + 2] = 90; raw[i + 3] = a; };
+  for (let y = 120; y < 500; y++) for (let x = 120; x < 300; x++) setA(x, y, 255); // 人
+  for (let t = 0; t < 360; t++) { const x = Math.round(200 + 150 * Math.cos(t * Math.PI / 180)), y = Math.round(200 + 150 * Math.sin(t * Math.PI / 180)); for (let d = 0; d < 6; d++) if (x + d < W0 && y >= 0 && y < H0 && !raw[(y * W0 + x + d) * 4 + 3]) setA(x + d, y, 130); } // 半透明光圈（在人后面，两头贴着人）
+  for (let y = 20; y < 60; y++) for (let x = 20; x < 60; x++) setA(x, y, 255); // 远处小块
+  const synth = await sharp(raw, { raw: { width: W0, height: H0, channels: 4 } }).png().toBuffer();
+  const c1 = await cleanCutout(synth, { x: 170, y: 140, w: 80, h: 80 });
+  // 人 180×380；贴着人边上几像素的半透明边缘会留下（当头发、衣服边），远处的光圈、小块不留
+  assert.ok(c1); assert.ok(c1!.width >= 180 && c1!.width <= 192, `宽 ${c1!.width}`); assert.ok(c1!.height >= 380 && c1!.height <= 392, `高 ${c1!.height}`);
+  const x0 = 170 - c1!.face.x, y0 = 140 - c1!.face.y;
+  assert.ok(x0 >= 114 && x0 <= 120 && y0 >= 114 && y0 <= 120, `外框左上 ${x0},${y0}`);
+  assert.equal(await cleanCutout(synth, { x: 0, y: 0, w: 40, h: 40 }), null);
+  const empty = await sharp({ create: { width: 200, height: 200, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer();
+  assert.equal(await cleanCutout(empty, { x: 50, y: 50, w: 40, h: 40 }), null);
+  ok('抠像清理：去掉半透明光圈和远处小块，裁到人；没有人 / 脸不在人身上判不合格');
+
+  // 8 出图：四种样式都是 1080×1620 PNG（不画「AI生成」）；大照片版没人像按个人版出、有人像出大照片
   const img = await solid(30, 60, 170);
   const big = await sharp(img).resize(1080, 1620).jpeg().toBuffer();
+  const card = { name: '王东', company: '中美房地产商会', title: '会长', avatarUrl: null, logoUrl: null, phone: '+19497878888' };
+  const portrait = { png: c1!.png, w: c1!.width, h: c1!.height, face: c1!.face };
   for (const style of STYLES) {
-    const png = await renderGreeting({ image: big, style, card: { name: '王东', company: '中美房地产商会', title: '会长', avatarUrl: null, logoUrl: null }, line: null, logo: null });
-    const m = await sharp(png).metadata();
-    assert.equal(m.width, 1080); assert.equal(m.height, 1620);
+    for (const pic of [null, portrait]) {
+      const png = await renderGreeting({ image: big, style, card, line: null, logo: null, portrait: pic, categoryKey: 'greet_christmas' });
+      const m = await sharp(png).metadata();
+      assert.equal(m.width, 1080); assert.equal(m.height, 1620);
+    }
   }
-  ok('三种样式出图 1080×1620');
+  const noPic = await renderGreeting({ image: big, style: 'photo', card, line: null, logo: null, portrait: null });
+  const personal = await renderGreeting({ image: big, style: 'personal', card, line: null, logo: null, portrait: null });
+  assert.ok(noPic.equals(personal), '大照片版没人像 = 个人版');
+  ok('四种样式（有 / 没人像）出图 1080×1620；大照片版没人像按个人版出');
   console.log(`\n全部通过 ${n} 项`);
 })().catch((e) => { console.error(e); process.exit(1); });
