@@ -13,7 +13,7 @@ SECRET = os.environ['CUTOUT_SECRET']
 MAX = 20
 
 def call(method, path, body=None, ctype=None):
-    req = urllib.request.Request(SITE + path, data=body, method=method, headers={'Authorization': 'Bearer ' + SECRET, **({'Content-Type': ctype} if ctype else {})})
+    req = urllib.request.Request(SITE + path, data=body, method=method, headers={'Authorization': 'Bearer ' + SECRET, 'User-Agent': 'sarec-greeting-cutout/1', **({'Content-Type': ctype} if ctype else {})})
     with urllib.request.urlopen(req, timeout=60) as r:
         return json.loads(r.read().decode())
 
