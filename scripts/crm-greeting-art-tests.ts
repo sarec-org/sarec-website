@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import React from 'react';
 (globalThis as unknown as { React: typeof React }).React = React;
-import { planBand, bandTheme, placePortrait, PERSONAL_PIC, planPhotoText, greetFaces, photoLayout, PHOTO } from '@/lib/org/greetingArt';
+import { planBand, bandTheme, placePortrait, PERSONAL_PIC, planPhotoText, greetFaces, photoLayout, PHOTO, phraseInk, PHRASE_CONTRAST } from '@/lib/org/greetingArt';
 import { TEXT_BOTTOM, TEXT_BOTTOM_DEFAULT } from '@/lib/org/greetingTextBottom';
 import { cleanCutout } from '@/lib/crm/portrait';
 import { renderGreeting, STYLES } from '@/lib/org/greetings';
@@ -149,5 +149,25 @@ const ok = (name: string) => { n++; console.log('✓', name); };
   const personal = await renderGreeting({ image: big, style: 'personal', card, line: null, logo: null, portrait: null });
   assert.ok(noPic.equals(personal), '大照片版没人像 = 个人版');
   ok('四种样式（有 / 没人像）出图 1080×1620；大照片版没人像按个人版出');
+  // 指令 170：左侧祝福语对比度
+  {
+    const solid = (r: number, g: number, b: number) => sharp({ create: { width: 1080, height: 1620, channels: 3, background: { r, g, b } } }).jpeg().toBuffer();
+    const lay = photoLayout(null);
+    const cream = await solid(246, 232, 196); // 新婚一类：奶油底
+    const thC = await bandTheme(cream);
+    const pc = await phraseInk(cream, thC, lay);
+    assert.equal(thC.mode, 'light');
+    assert.ok(pc.contrast >= PHRASE_CONTRAST, `奶油底对比度 ${pc.contrast}`);
+    const dark = await solid(40, 20, 24);
+    const thD = await bandTheme(dark);
+    const pd = await phraseInk(dark, thD, lay);
+    assert.equal(pd.name, thD.name); assert.deepEqual(pd.shade, [0.66, 0.48]); // 够了就不动
+    const glare = await sharp(await solid(40, 30, 20)).composite([{ input: { create: { width: 320, height: 500, channels: 3, background: { r: 225, g: 205, b: 160 } } }, left: 50, top: lay.phraseTop + 20 }]).jpeg().toBuffer();
+    const thG = await bandTheme(glare);
+    const pg = await phraseInk(glare, thG, lay);
+    assert.equal(thG.mode, 'dark'); assert.equal(pg.name, thG.name);
+    assert.ok(pg.shade[0] > 0.66 && pg.contrast > (await phraseInk(glare, thG, lay)).contrast - 1e-9, '早安一类：暗罩加浓');
+    ok('大照片版左侧祝福语：浅底改深棕够 4.5；深底够了不动；深底亮处暗罩加浓');
+  }
   console.log(`\n全部通过 ${n} 项`);
 })().catch((e) => { console.error(e); process.exit(1); });
