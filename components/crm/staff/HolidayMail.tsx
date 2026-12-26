@@ -69,7 +69,7 @@ export function HolidayMail({ initial }: { initial?: Data } = {}) {
   return (
     <>
       <Toast m={msg} onClose={closeMsg} />
-      <p className={styles.lead}>节日当天洛杉矶时间 {d.sendHour} 点，自动给邮件通讯的全部收件人发一封节日祝福：商会祝福图（商会徽章 ＋「中美房地产商会 敬贺」）＋ 称呼 ＋ 两三句祝福，页脚带一键退订和商会地址。不放广告、活动、价格。每个节日每人最多一封。</p>
+      <p className={styles.lead}>节日当天洛杉矶时间 {d.sendHour} 点，自动给邮件通讯的全部收件人发一封节日祝福：商会祝福图（商会徽章 ＋「中美房地产商会 敬贺」）＋ 称呼 ＋ 两三句祝福，页脚带一键退订和商会地址。不放报名、价格、付款和链接。每个节日每人最多一封。</p>
 
       {/* 总开关 */}
       <div className={`${styles.card} ${d.live ? '' : styles.cardGold}`}>
@@ -134,7 +134,7 @@ export function HolidayMail({ initial }: { initial?: Data } = {}) {
                   <input id="hm-subject" className={styles.input} value={subject} maxLength={40} onChange={(e) => setSubject(e.target.value)} />
                   <label className={styles.label} htmlFor="hm-body">正文（第一行是称呼，{'{姓名}'} 会换成对方的名字；下面两三句祝福，最多 400 字）</label>
                   <textarea id="hm-body" className={styles.textarea} rows={7} value={bodyText} maxLength={400} onChange={(e) => setBodyText(e.target.value)} />
-                  <p className={styles.small}>不能写广告、活动、价格、付款和链接，保存时会检查。{f.custom ? '现在用的是改过的文字。' : '现在用的是默认文字。'}</p>
+                  <p className={styles.small}>不能写报名、价格、付款和链接，保存时会检查。{f.custom ? '现在用的是改过的文字。' : '现在用的是默认文字。'}</p>
                   <div className={styles.btnRow}>
                     <button className={styles.btn} disabled={!!busy || !changed} onClick={() => post({ action: 'text', key: f.key, subject, body: bodyText }, 'tx')}>{busy === 'tx' ? '正在保存…' : changed ? '保存文字' : '文字没改动'}</button>
                     {f.custom && <button className={`${styles.btn} ${styles.btnQuiet}`} disabled={!!busy} onClick={() => { if (window.confirm('恢复成默认文字？')) post({ action: 'text', key: f.key, subject: '', body: '' }, 'tx'); }}>恢复默认文字</button>}

@@ -71,8 +71,8 @@ export function defaultText(key: string, festName: string): { subject: string; b
   return { subject: `${ORG_NAME}｜${SUBJ[key] ?? `祝您${festName}快乐`}`, body: `${SAL}\n\n${bless}` };
 }
 
-/** 祝福邮件里不许出现的（广告、活动推广、价格、付款、链接） */
-export const PROMO_WORDS = ['报名', '活动', '讲座', '优惠', '折扣', '价格', '费用', '收费', '免费', '付款', '缴费', '支付', '会费', '购买', '促销', '广告', '扫码', '链接', '投资回报', '美元', '$', '￥', '¥', 'http', 'www.'];
+/** 祝福邮件里不许出现的：只拦报名、价格、付款、链接（指令 172：「活动」放宽，祝福语里常用） */
+export const PROMO_WORDS = ['报名', '价格', '费用', '收费', '会费', '美元', '$', '￥', '¥', '付款', '缴费', '支付', '链接', '扫码', 'http', 'www.'];
 export function promoWord(s: string): string | null {
   const t = s.toLowerCase();
   return PROMO_WORDS.find((w) => t.includes(w.toLowerCase())) ?? null;
@@ -410,7 +410,7 @@ export async function holidayMailAction(s: Staff, b: Record<string, unknown>) {
     if (Array.from(subject).length > SUBJECT_MAX) throw new CrmError('bad_request', `标题最多 ${SUBJECT_MAX} 个字`);
     if (Array.from(body).length > BODY_MAX) throw new CrmError('bad_request', `正文最多 ${BODY_MAX} 个字（两三句祝福就够了）`);
     const bad = promoWord(subject) ?? promoWord(body);
-    if (bad) throw new CrmError('bad_request', `祝福邮件里不放广告、活动、价格、付款和链接：请去掉「${bad}」`);
+    if (bad) throw new CrmError('bad_request', `祝福邮件里不放报名、价格、付款和链接：请去掉「${bad}」`);
     if (/\{(公司|上次参加的活动)\}/.test(subject + body) || subject.includes('{姓名}')) throw new CrmError('bad_request', '只有正文能用 {姓名}（没有名字的人显示「您好，」），标题不能用变量');
     await patchSetting(K.text, key, { subject, body }, s.name);
     await audit(pool, s, 'holiday_mail_text', 'festival', key, { after: { subject, body } });

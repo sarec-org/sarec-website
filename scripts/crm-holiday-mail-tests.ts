@@ -207,14 +207,16 @@ async function main() {
 
   // 13 改文字：推广词拦下；改了以后发的是新文字；都清空恢复默认
   await assert.rejects(() => hm.holidayMailAction(admin, { action: 'text', key: 'new_year', subject: '新年快乐', body: '{姓名}，您好：\n\n欢迎报名新年活动！' }), /报名/);
-  await assert.rejects(() => hm.holidayMailAction(admin, { action: 'text', key: 'new_year', subject: '新年快乐', body: '会费八折 http://x' }), /不放广告/);
+  await assert.rejects(() => hm.holidayMailAction(admin, { action: 'text', key: 'new_year', subject: '新年快乐', body: '会费八折 http://x' }), /不放报名/);
+  // 指令 172：「活动」放宽
+  await hm.holidayMailAction(admin, { action: 'text', key: 'new_year', subject: '新年快乐', body: '{姓名}，您好：\n\n感谢您一年来对商会活动的支持，新年快乐！' });
   await hm.holidayMailAction(admin, { action: 'text', key: 'new_year', subject: '商会恭贺新禧', body: '{姓名}，您好：\n\n恭贺新禧，万事如意！' });
   await hm.holidayMailAction(admin, { action: 'test', key: 'new_year' });
   assert.equal(tests[1].subject, '【测试】商会恭贺新禧'); assert.ok(tests[1].html.includes('恭贺新禧，万事如意！'));
   await hm.holidayMailAction(admin, { action: 'text', key: 'new_year', subject: '', body: '' });
   await hm.holidayMailAction(admin, { action: 'test', key: 'new_year' });
   assert.equal(tests[2].subject, '【测试】' + hm.defaultText('new_year', '元旦').subject);
-  ok('改文字：广告 / 活动 / 价格 / 链接拦下；保存后发新文字；清空恢复默认');
+  ok('改文字：报名 / 价格 / 付款 / 链接拦下，「活动」放行；保存后发新文字；清空恢复默认');
 
   // 14 webhook：送达 / 退信统计；退信的以后不再发
   const { rows: ids } = await pool.query<{ resend_id: string; email: string }>(`SELECT resend_id, email FROM holiday_mail_sends WHERE holiday_key = 'new_year' AND year = 2027 ORDER BY email`);
