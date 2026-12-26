@@ -7,16 +7,16 @@
  *   图片地址和模板库一样走本站 /api/v1/poster-img/<id>/<版本>/{t,l}.jpg。没有上架模板的分类不出现。
  * - GET /api/v1/greetings/me（登录）：落款用的名片资料（姓名、公司、职务、头像、公司标志；没有的给 null）+ 默认落款 defaultLine。
  *   头像 / 标志只用"别人看得到"的那张（contacts.avatar_url、member_cards.logo_url；还在检测中的新图不用）。名片被工作人员下架的，只用姓名和头像。
- * - GET /api/v1/greetings/<id>/render.png?style=plain|company|personal&line=…（登录）：next/og 出 1080×1620 PNG。
- *   底图 = 模板大图；落款排在模板的 sig_box 里（没有就用默认 [0.06,0.84,0.94,0.95] 并垫半透明深色底板、白字）。
+ * - GET /api/v1/greetings/<id>/render.png?style=plain|company|personal|photo&line=…（登录）：next/og 出 1080×1620 PNG。
+ *   底图 = 模板大图；指令 167 起落款不再塞进 sig_box，底部画整宽落款带（排法、字号见 lib/org/greetingArt.tsx）：
  *   - plain 纯祝福：一行署名（line，没传用 defaultLine）
- *   - company 公司版：公司标志（白底圆角小方块）＋ 公司名 ＋ 一行署名（line，没传用「姓名 敬贺」）
- *   - personal 个人版：圆形头像 ＋ 姓名（大一号）＋ 职务 · 公司一行（line 传了就再加一行）
- *   名片里没有的就不画、不占位。右上角固定「AI 生成」标识（和活动海报同一个），落款位碰到它自动往下让。
+ *   - company 公司版：公司标志（白底圆角）＋ 公司名 ＋ 一行署名（line，没传用「姓名 敬贺」）
+ *   - personal 个人版：大字姓名 ＋ 公司（line 传了就再加一行）；不印职务。有抠好的人像（指令 168，lib/crm/portrait.ts）画在左下，没有不画头像
+ *   - photo 大照片版（指令 168）：抠好的人像在右、左边节日祝福语、底部姓名 / 公司 / 标志 / 电话；没有抠好的人像按个人版出
+ *   名片里没有的就不画、不占位。祝福图不画「AI 生成」标识（活动海报照旧）。
  *   用户自己写的 line：最多 30 字，先过禁用词，再过微信文本检测（risky 拒收，400 中文提示）。
  */
 import sharp from 'sharp';
-import { ImageResponse } from 'next/og';
 import { getPool } from '@/lib/db/client';
 import { CrmError } from '@/lib/crm/events';
 import { msgSecCheck } from '@/lib/crm/contentSec';
@@ -24,16 +24,17 @@ import { profileCompany } from '@/lib/crm/cards';
 import { bannedWord } from './texts';
 import { LARGE, fetchTemplateImage, getTemplate, imgUrl } from './posterTemplates';
 import { dateLabel, daysBetween, festivalsAt, laToday, type FestivalAt } from './festivals';
-import { AiBadge, AI_BADGE_DEFAULT, aiBadgeConfig, placeFor, planBadge, type AiBadgeCfg, boxLuminance, clean, font, ln, textWidth, wrap } from './posterRender';
+import { clean } from './posterRender';
+import { renderBand, renderPhoto, type Portrait } from './greetingArt';
+import { fetchPortrait, portraitOf } from '@/lib/crm/portrait';
+import { getContactInfo } from '@/lib/crm/contactInfo';
 
 const W = LARGE.w;
 const H = LARGE.h;
-/** 没有落款位的祝福图：画面最下面一条 */
-export const DEFAULT_SIG_BOX: [number, number, number, number] = [0.06, 0.84, 0.94, 0.95];
 export const LINE_MAX = 30;
 /** V171-3：落款什么都没有（没名片、没改落款）时印这一行，免得画在底图里的落款框空着（以后可挪到后台设置） */
 export const FALLBACK_LINE = '祝您节日快乐';
-export const STYLES = ['plain', 'company', 'personal'] as const;
+export const STYLES = ['plain', 'company', 'personal', 'photo'] as const;
 export type GreetStyle = (typeof STYLES)[number];
 
 // ── 清单（不要求登录） ───────────────────────────────────────────────
@@ -101,7 +102,7 @@ export async function greetingList(base: string, today: string = laToday()) {
 }
 
 // ── 我的落款资料 ─────────────────────────────────────────────────────
-export type GreetCard = { name: string | null; company: string | null; title: string | null; avatarUrl: string | null; logoUrl: string | null };
+export type GreetCard = { name: string | null; company: string | null; title: string | null; avatarUrl: string | null; logoUrl: string | null; /** 名片公开的电话（大照片版印）；不公开 null */ phone: string | null };
 
 const orNull = (s: string | null | undefined) => clean(s) || null;
 const httpsOrNull = (u: string | null | undefined) => (u && /^https:\/\//i.test(u.trim()) ? u.trim() : null);
@@ -109,9 +110,9 @@ const httpsOrNull = (u: string | null | undefined) => (u && /^https:\/\//i.test(
 export async function greetingCard(contactId: string): Promise<GreetCard> {
   const pool = getPool();
   const { rows } = await pool.query<{
-    name: string | null; avatar_url: string | null; company: string | null; title: string | null; logo_url: string | null; hidden: boolean | null; has_card: boolean;
+    name: string | null; avatar_url: string | null; company: string | null; title: string | null; logo_url: string | null; hidden: boolean | null; has_card: boolean; show_phone: boolean | null;
   }>(
-    `SELECT c.name, c.avatar_url, m.company, m.title, to_jsonb(m)->>'logo_url' AS logo_url, m.hidden_at IS NOT NULL AS hidden, m.contact_id IS NOT NULL AS has_card
+    `SELECT c.name, c.avatar_url, m.company, m.title, to_jsonb(m)->>'logo_url' AS logo_url, m.hidden_at IS NOT NULL AS hidden, m.contact_id IS NOT NULL AS has_card, m.show_phone
        FROM contacts c LEFT JOIN member_cards m ON m.contact_id = c.id WHERE c.id = $1`,
     [contactId]
   );
@@ -119,10 +120,12 @@ export async function greetingCard(contactId: string): Promise<GreetCard> {
   if (!r) throw new CrmError('unauthorized', '请先登录');
   const name = r.name && r.name !== '微信用户' ? orNull(r.name) : null;
   // 名片被工作人员下架：公司 / 职务 / 标志都不用（只用姓名、头像）
-  if (r.hidden) return { name, company: null, title: null, avatarUrl: httpsOrNull(r.avatar_url), logoUrl: null };
+  if (r.hidden) return { name, company: null, title: null, avatarUrl: httpsOrNull(r.avatar_url), logoUrl: null, phone: null };
   // 公司和名片页一样：名片里没填时用资料题 Q12 的回答
   const company = orNull(r.company) ?? orNull(await profileCompany(pool, contactId).catch(() => null));
-  return { name, company, title: orNull(r.title), avatarUrl: httpsOrNull(r.avatar_url), logoUrl: httpsOrNull(r.logo_url) };
+  // 电话：名片设了公开才给（和名片页一样）
+  const phone = r.show_phone ? (await getContactInfo(pool, contactId).catch(() => null))?.phone?.value ?? null : null;
+  return { name, company, title: orNull(r.title), avatarUrl: httpsOrNull(r.avatar_url), logoUrl: httpsOrNull(r.logo_url), phone };
 }
 
 /** 默认落款：有公司「XX公司 XXX 敬贺」；只有名字「XXX 敬贺」；只有公司「XX公司 敬贺」；什么都没有 null */
@@ -132,8 +135,15 @@ export function defaultLine(c: Pick<GreetCard, 'name' | 'company'>): string | nu
 }
 
 export async function greetingMe(contactId: string) {
-  const card = await greetingCard(contactId);
-  return { card, defaultLine: defaultLine(card) };
+  const [card, pr] = await Promise.all([greetingCard(contactId), portraitState(contactId)]);
+  return { card, defaultLine: defaultLine(card), portrait: pr };
+}
+
+/** 指令 168：抠像人像的状态（小程序以后用来提示「人像处理中 / 没抠好」）：none / pending / ok / failed */
+async function portraitState(contactId: string): Promise<{ state: 'none' | 'pending' | 'ok' | 'failed' }> {
+  const { rows } = await getPool().query<{ s: string | null }>(`SELECT portrait_state AS s FROM contacts WHERE id = $1`, [contactId]);
+  const s = rows[0]?.s;
+  return { state: s === 'pending' || s === 'ok' || s === 'failed' ? s : 'none' };
 }
 
 // ── 用户自己写的落款：长度、禁用词、微信文本检测 ─────────────────────
@@ -151,141 +161,51 @@ export async function checkLine(contactId: string, raw: string | null): Promise<
 }
 
 // ── 出图 ─────────────────────────────────────────────────────────────
-/** 取名片里的图（头像 / 标志），转成 PNG；取不到就当没有（不画、不占位） */
-async function fetchPic(url: string | null, mode: 'cover' | 'contain', px: number): Promise<Buffer | null> {
+/** 取名片里的公司标志，转成 PNG；取不到就当没有（不画、不占位） */
+async function fetchLogo(url: string | null, px: number): Promise<Buffer | null> {
   if (!url) return null;
   try {
     const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(6000) });
     if (!res.ok) return null;
     const buf = Buffer.from(await res.arrayBuffer());
-    const img = sharp(buf, { failOn: 'none' }).rotate();
-    return await (mode === 'cover'
-      ? img.resize(px, px, { fit: 'cover', position: 'centre' })
-      : img.resize(px, px, { fit: 'contain', background: { r: 255, g: 255, b: 255, alpha: 0 } })
-    ).png().toBuffer();
+    return await sharp(buf, { failOn: 'none' }).rotate().resize(px, px, { fit: 'contain', background: { r: 255, g: 255, b: 255, alpha: 0 } }).png().toBuffer();
   } catch {
     return null;
   }
 }
 
-type Line = { text: string; k: number; dim?: boolean };
+export type GreetRenderInput = { image: Buffer; style: GreetStyle; card: GreetCard; line: string | null; logo: Buffer | null; portrait?: Portrait | null; categoryKey?: string | null };
 
-/** 一组行按同一个基准字号排：总高不超过 h、每行不超过 w；字号上限 max、下限 min（到下限还放不下的行截短加「…」） */
-function fitLines(lines: Line[], w: number, h: number, max: number, min: number) {
-  const lh = 1.3;
-  let s = max;
-  const fits = (sz: number) =>
-    lines.reduce((a, l) => a + l.k * sz * lh, 0) <= h && lines.every((l) => textWidth(l.text, l.k * sz) <= w);
-  while (s > min && !fits(s)) s -= 1;
-  const out = lines.map((l) => {
-    const size = Math.round(l.k * s);
-    const text = textWidth(l.text, size) <= w ? l.text : wrap(l.text, size, w, 1)[0];
-    return { ...l, size, text, width: Math.min(w, textWidth(text, size)) };
+/** 出图（不查库）：底图、落款 → PNG。指令 167/168：整宽落款带、大字、不印职务、不画「AI生成」；有抠好的人像才出大照片版（排法见 greetingArt.tsx） */
+export function renderGreeting(o: GreetRenderInput): Promise<Buffer> {
+  if (o.style === 'photo' && o.portrait) {
+    return renderPhoto({
+      image: o.image, categoryKey: o.categoryKey ?? null, line: o.line,
+      card: { name: o.card.name, company: o.card.company, phone: o.card.phone }, portrait: o.portrait, logo: o.logo
+    });
+  }
+  const style = o.style === 'photo' ? 'personal' : o.style; // 大照片版没人像：按个人版出（只出姓名和公司）
+  return renderBand({
+    image: o.image, style, card: { name: o.card.name, company: o.card.company },
+    line: o.line, defaultLine: defaultLine(o.card), fallbackLine: FALLBACK_LINE, logo: style === 'company' ? o.logo : null,
+    portrait: style === 'personal' ? o.portrait ?? null : null
   });
-  return { lines: out, lh };
 }
 
-export type GreetRenderInput = {
-  image: Buffer; sigBox: number[] | null; style: GreetStyle;
-  card: GreetCard; line: string | null; avatar: Buffer | null; logo: Buffer | null; badge?: AiBadgeCfg; badgePos?: string | null;
-};
-
-/** 出图（不查库）：底图、落款 → PNG */
-export async function renderGreeting(o: GreetRenderInput): Promise<Buffer> {
-  const c = o.card;
-  const badge = o.badge ?? AI_BADGE_DEFAULT;
-  // 各版式要排的东西（没有的不出现）
-  let pic: { buf: Buffer; round: boolean } | null = null;
-  let lines: Line[] = [];
-  if (o.style === 'plain') {
-    const t = o.line ?? defaultLine(c);
-    if (t) lines = [{ text: t, k: 1 }];
-  } else if (o.style === 'company') {
-    if (o.logo) pic = { buf: o.logo, round: false };
-    const sig = o.line ?? (c.name ? `${c.name} 敬贺` : null);
-    lines = [c.company ? { text: c.company, k: 1 } : null, sig ? { text: sig, k: c.company ? 0.7 : 1, dim: !!c.company } : null].filter(Boolean) as Line[];
-  } else {
-    if (o.avatar) pic = { buf: o.avatar, round: true };
-    const sub = [c.title, c.company].filter(Boolean).join(' · ');
-    lines = [
-      c.name ? { text: c.name, k: 1 } : null,
-      sub ? { text: sub, k: c.name ? 0.62 : 0.8, dim: !!c.name } : null,
-      o.line ? { text: o.line, k: 0.62, dim: true } : null
-    ].filter(Boolean) as Line[];
-  }
-  if (!pic && !lines.length) lines = [{ text: FALLBACK_LINE, k: 1 }];
-  const empty = !pic && !lines.length;
-
-  const plate = !o.sigBox;
-  const box = [...(o.sigBox ?? DEFAULT_SIG_BOX)];
-  // 「AI生成」标识：定位置、取色，落款位碰到就让开（box 原地改）；什么都不落款时没有条子，strip 退回右下角
-  const bp = await planBadge({ cfg: badge, img: o.image, cw: W, ch: H, place: placeFor(badge, o.badgePos), box, bar: empty ? null : plate ? 'plate' : 'painted', plateBg: 'rgba(12,14,20,0.55)' });
-  const bx = box[0] * W;
-  const by = box[1] * H;
-  const bw = (box[2] - box[0]) * W;
-  const bh = (box[3] - box[1]) * H;
-  const pad = plate ? Math.round(Math.min(bw, bh) * 0.12) : 0;
-  const innerW = bw - pad * 2;
-  const innerH = bh - pad * 2;
-  const ink = plate ? '#FFFFFF' : (await boxLuminance(o.image, box)) > 0.55 ? '#1E1E1E' : '#FFFFFF';
-  const shadow = ink === '#FFFFFF' && !plate ? '0 2px 6px rgba(0,0,0,0.5)' : undefined;
-
-  // 图（头像 / 标志）：信息位高度的 90%，最多占宽度 30%
-  const picSize = pic ? Math.round(Math.min(innerH * 0.9, innerW * 0.3, 240)) : 0;
-  const gap = pic ? Math.round(Math.max(16, picSize * 0.18)) : 0;
-  const textW = innerW - picSize - gap;
-  // 基准字号：一行时最大 60，多行按行数分高度
-  const fit = fitLines(lines, textW * 0.96, innerH, Math.min(60, Math.round(innerH * (lines.length > 1 ? 0.62 : 0.75))), 16);
-  const colW = Math.ceil(Math.max(0, ...fit.lines.map((l) => l.width)) + 6);
-
-  const bg = `data:image/jpeg;base64,${o.image.toString('base64')}`;
-  const res = new ImageResponse(
-    (
-      <div style={{ width: W, height: H, display: 'flex', position: 'relative', fontFamily: 'NotoSansSC' }}>
-        <img src={bg} width={W} height={H} style={{ position: 'absolute', left: 0, top: 0, width: W, height: H }} />
-        {plate && !empty && (
-          <div style={{ position: 'absolute', left: bx, top: by, width: bw, height: bh, borderRadius: 24, background: 'rgba(12,14,20,0.55)', display: 'flex' }} />
-        )}
-        {!empty && (
-          <div style={{ position: 'absolute', left: bx + pad, top: by + pad, width: innerW, height: innerH, display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-            {pic && (
-              <div
-                style={{
-                  display: 'flex', width: picSize, height: picSize, flexShrink: 0, marginRight: lines.length ? gap : 0,
-                  borderRadius: pic.round ? picSize / 2 : 14, overflow: 'hidden',
-                  background: pic.round ? 'transparent' : '#FFFFFF', padding: pic.round ? 0 : Math.round(picSize * 0.08),
-                  border: pic.round ? `4px solid ${ink === '#FFFFFF' ? 'rgba(255,255,255,0.9)' : 'rgba(30,30,30,0.25)'}` : 'none'
-                }}
-              >
-                <img
-                  src={`data:image/png;base64,${pic.buf.toString('base64')}`}
-                  width={pic.round ? picSize - 8 : picSize - Math.round(picSize * 0.16)}
-                  height={pic.round ? picSize - 8 : picSize - Math.round(picSize * 0.16)}
-                  style={{ borderRadius: pic.round ? picSize / 2 : 0 }}
-                />
-              </div>
-            )}
-            {!!lines.length && (
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: pic ? 'flex-start' : 'center', width: Math.min(textW, colW), color: ink, ...(shadow ? { textShadow: shadow } : {}) }}>
-                {fit.lines.map((l, i) => (
-                  <div key={i} style={{ fontSize: l.size, ...ln(l.size, fit.lh), whiteSpace: 'nowrap', opacity: l.dim ? 0.9 : 1 }}>{l.text}</div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-        <AiBadge p={bp} />
-      </div>
-    ),
-    { width: W, height: H, fonts: [{ name: 'NotoSansSC', data: await font(), weight: 700, style: 'normal' }] }
-  );
-  return Buffer.from(await res.arrayBuffer());
+/** 抠好的人像：取 PNG、量尺寸（取不到当没有） */
+async function loadPortrait(contactId: string): Promise<Portrait | null> {
+  const p = await portraitOf(contactId).catch(() => null);
+  if (!p) return null;
+  const png = await fetchPortrait(p.url);
+  if (!png) return null;
+  const m = await sharp(png).metadata().catch(() => null);
+  return m?.width && m.height ? { png, w: m.width, h: m.height, face: p.face } : null;
 }
 
 /** 接口用：查模板（必须是上架的祝福模板）、取名片、检查落款、出图 */
 export async function greetingPng(contactId: string, tplId: string, styleRaw: string | null, lineRaw: string | null, base?: string): Promise<Buffer> {
   const style = (styleRaw || 'plain') as GreetStyle;
-  if (!STYLES.includes(style)) throw new CrmError('bad_request', '版式不对，只能是 plain / company / personal');
+  if (!STYLES.includes(style)) throw new CrmError('bad_request', '版式不对，只能是 plain / company / personal / photo');
   const pool = getPool();
   const tpl = await getTemplate(tplId, pool);
   if (!tpl || tpl.purpose !== 'greeting' || tpl.status !== 'active') throw new CrmError('not_found', '这张祝福图已经下架了，请换一张');
@@ -295,10 +215,11 @@ export async function greetingPng(contactId: string, tplId: string, styleRaw: st
   let line = await checkLine(contactId, lineRaw);
   // V171-1 兜底：老版小程序把默认落款（「公司 姓名 敬贺」）当 line 传；公司版 / 个人版收到它就按没传处理，免得公司名、名字印两遍
   if (line && style !== 'plain' && line === defaultLine(card)) line = null;
-  const [image, avatar, logo] = await Promise.all([
+  const usesPic = style === 'personal' || style === 'photo';
+  const [image, logo, portrait] = await Promise.all([
     fetchTemplateImage(tpl, 'l', base),
-    style === 'personal' ? fetchPic(card.avatarUrl, 'cover', 320) : Promise.resolve(null),
-    style === 'company' ? fetchPic(card.logoUrl, 'contain', 320) : Promise.resolve(null)
+    style === 'company' || style === 'photo' ? fetchLogo(card.logoUrl, 360) : Promise.resolve(null),
+    usesPic ? loadPortrait(contactId) : Promise.resolve(null)
   ]);
-  return renderGreeting({ image, sigBox: tpl.sig_box, style, card, line, avatar, logo, badge: await aiBadgeConfig(), badgePos: tpl.badge_pos });
+  return renderGreeting({ image, style, card, line, logo, portrait, categoryKey: tpl.category_key });
 }

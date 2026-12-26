@@ -18,6 +18,8 @@ const nextConfig = {
       '/api/v1/org/events/**': ['./lib/org/fonts/*'],
       // 1.7.0 节日祝福成品图：同一个字体
       '/api/v1/greetings/**': ['./lib/org/fonts/*'],
+      // 指令 171 节日祝福邮件的祝福图：同一个字体 ＋ 商会徽章
+      '/api/v1/holiday-mail/**': ['./lib/org/fonts/*'],
       // 指令 133 周五会嘉宾海报（后台出图）：中文字体＋商会 logo
       '/api/v1/staff/events/*/guest-poster': ['./lib/org/fonts/*'],
       '/api/v1/cards/**': ['./node_modules/.pnpm/@sparticuz+chromium@*/node_modules/@sparticuz/chromium/bin/**'],
