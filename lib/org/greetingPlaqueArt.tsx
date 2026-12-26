@@ -22,7 +22,7 @@ const H = LARGE.h;
 export const PLAQUE_INK = { dark: '#f8dc98', light: '#14213d' } as const;
 export const SIGN = { size: 66, min: 44, fill: 0.86, spacing: 3, gap: 0.55 } as const;
 /** 人像：脸宽基准（个人版 / 大照片版）、头顶到牌匾压线的距离 = 脸宽 × 这个倍数（样板：脸 ~150，头顶 y≈735，压线 y≈1416） */
-export const PLAQUE_PIC = { faceW: 150, photoFaceW: 200, minFaceW: 110, clip: 0.55, sink: 0.4, headGap: 40, cx: 540, inset: 6 } as const;
+export const PLAQUE_PIC = { faceW: 150, photoFaceW: 200, minFaceW: 110, clip: 0.6, sink: 0.48, headGap: 40, cx: 540, fade: 110, fadeX: 48 } as const;
 
 export const plaqueOf = (templateId: string | null | undefined): Plaque | null => (templateId && PLAQUE[templateId]) || null;
 
@@ -115,7 +115,7 @@ export function cleanAlpha(png: Buffer): Promise<Buffer> {
 export function planPortrait(templateId: string | null, plaque: Plaque, p: Pick<Portrait, 'w' | 'h' | 'face'>, big = false, force?: { cx?: number; faceW?: number }) {
   const ph = plaque.y1 - plaque.y0;
   const clipY = Math.round(plaque.y0 + ph * PLAQUE_PIC.clip);
-  // 人像下沿至少伸进牌匾 40%：裁切边藏在牌匾后面，腰和牌匾之间不留缝（ChatGPT 东哥视角 r1）
+  // 人像下沿至少伸进牌匾 48%：裁切边藏在牌匾后面，腰和牌匾之间不留缝（ChatGPT 东哥视角 r1）
   const bottom = Math.round(plaque.y0 + ph * PLAQUE_PIC.sink);
   const tb = (templateId && TEXT_BOTTOM[templateId]) || TEXT_BOTTOM_DEFAULT;
   const headMin = tb + PLAQUE_PIC.headGap; // 头顶最高到这里
@@ -124,15 +124,36 @@ export function planPortrait(templateId: string | null, plaque: Plaque, p: Pick<
   // 人像高 = p.h × 脸宽 / p.face.w；头顶 = 下沿 − 人像高 ≥ headMin，放不下就缩小
   const maxFaceW = Math.floor(((bottom - headMin) * p.face.w) / p.h);
   if (faceW > maxFaceW) faceW = Math.max(PLAQUE_PIC.minFaceW, maxFaceW);
-  // 人像整个宽度都要在牌匾左右边以内：袖口、手臂不伸出牌匾，下面的裁切边才都藏得住（ChatGPT 东哥视角 r2）
-  const pw = plaque.x1 - plaque.x0 - PLAQUE_PIC.inset * 2;
-  if ((p.w * faceW) / p.face.w > pw) faceW = Math.floor((pw * p.face.w) / p.w);
   const height = (p.h * faceW) / p.face.w;
   const top = Math.max(headMin, Math.round(bottom - height));
-  const want = force?.cx ?? pos?.[0] ?? PLAQUE_PIC.cx;
-  const at = placePortrait(p, faceW, top, want);
-  const left = Math.min(Math.max(at.left, plaque.x0 + PLAQUE_PIC.inset), plaque.x1 - PLAQUE_PIC.inset - at.width);
-  return { clipY, faceW, at: { ...at, left } };
+  const cx = force?.cx ?? pos?.[0] ?? PLAQUE_PIC.cx;
+  return { clipY, faceW, at: placePortrait(p, faceW, top, cx) };
+}
+
+/**
+ * 把人像缩放到成品里的大小，并把「伸出牌匾左右两边、又快到牌匾上沿」的部分柔和淡出（ChatGPT 东哥视角 r2）：
+ * 牌匾正上方的身子照常伸进牌匾、被牌匾盖住；牌匾两边以外的袖口、手臂，从牌匾上沿往上 110px 开始渐渐变透明，
+ * 到牌匾上沿完全透明——不出现一刀切平的断口。左右方向在牌匾边外 48px 内过渡，牌匾边上也没有竖着的硬边。
+ */
+export async function placedPortrait(png: Buffer, at: { left: number; top: number; width: number; height: number }, plaque: Plaque): Promise<Buffer> {
+  const { data, info } = await sharp(png).resize(at.width, at.height, { fit: 'fill' }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { fade, fadeX } = PLAQUE_PIC;
+  for (let y = 0; y < info.height; y++) {
+    const Y = at.top + y;
+    if (Y < plaque.y0 - fade) continue;
+    const fy = Math.max(0, Math.min(1, (plaque.y0 - Y) / fade)); // 1 = 不淡，0 = 全透明
+    for (let x = 0; x < info.width; x++) {
+      const X = at.left + x;
+      const out = X < plaque.x0 ? plaque.x0 - X : X >= plaque.x1 ? X - plaque.x1 + 1 : 0;
+      if (!out) continue;
+      // 牌匾上沿以下、牌匾外面：全透明（贴着牌匾边，看起来就是在牌匾后面）；上沿以上：左右方向慢慢过渡
+      const fx = Y >= plaque.y0 ? 1 : Math.min(1, out / fadeX);
+      const k = 1 - (1 - fy) * fx;
+      const i = (y * info.width + x) * 4 + 3;
+      data[i] = Math.round(data[i] * k);
+    }
+  }
+  return sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer();
 }
 
 // ── 出图 ─────────────────────────────────────────────────────────────
@@ -145,7 +166,8 @@ export async function renderPlaque(o: PlaqueInput): Promise<Buffer> {
   const { parts, size } = planSign(F, o, plaque);
   const ink = PLAQUE_INK[plaque.tone];
   const usePic = !!o.portrait && o.style === 'personal' && !CENTER_SUBJECT.includes(o.templateId);
-  const pic = usePic && o.portrait ? { ...planPortrait(o.templateId, plaque, o.portrait, o.big), png: await cleanAlpha(o.portrait.png) } : null;
+  const plan = usePic && o.portrait ? planPortrait(o.templateId, plaque, o.portrait, o.big) : null;
+  const pic = plan && o.portrait ? { ...plan, png: await placedPortrait(await cleanAlpha(o.portrait.png), plan.at, plaque) } : null;
   const base = dataUrl(o.image, 'image/jpeg');
   const pw = plaque.x1 - plaque.x0, ph = plaque.y1 - plaque.y0;
   return toPng(

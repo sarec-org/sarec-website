@@ -1,7 +1,7 @@
 /**
  * 成品图验收（指令 173 + ChatGPT 东哥视角 r2）：不是查坐标，是把每张底图真出一张个人版 / 大照片版，和底图逐像素比：
- *   ① 牌匾交界不露缝：牌匾上面 120px 以内，人像不许有一刀切平的下沿（同一行上 > 40 列的下边界）。
- *   ② 袖口不伸出牌匾：牌匾上沿以下、牌匾左右两边以外，成品和底图一样（没有人像的悬空断边）。
+ *   ① 牌匾交界不露缝：牌匾上面 120px 以内，人像不许有一刀切平的硬下沿（同一行上 > 40 列从实到透明只隔 3px）；伸出牌匾两边的部分要柔和淡出。
+ *   ② 牌匾上沿以下、牌匾左右两边以外，看不见人像（不透明度 ≤ 0.25）。
  *   ③ 头顶不碰祝福语：人像最高处 ≥ 底图祝福语最低处 + 38。
  *   ④ 署名一行：牌匾里改动的字，上下高度 ≤ 字号 × 1.35。
  * 人像先换成「纯品红剪影」（形状、透明度和真人像一样）再出图：成品里品红的点就是看得见的人像，不受衣服和底图颜色相近的影响。
@@ -42,12 +42,20 @@ const W = 1080, H = 1620, TH = 40;
       const png = await renderGreeting({ image, style, card, line: null, logo: null, portrait, categoryKey: p.cat, templateId: id });
       const out = await sharp(png).removeAlpha().raw().toBuffer();
       const diff = (x: number, y: number) => { const i = (y * W + x) * 3; return Math.abs(out[i] - base[i]) + Math.abs(out[i + 1] - base[i + 1]) + Math.abs(out[i + 2] - base[i + 2]) > TH; };
-      const pink = (x: number, y: number) => { const i = (y * W + x) * 3; return out[i] > 200 && out[i + 1] < 70 && out[i + 2] > 200; };
+      // 品红的绿通道是 0：成品绿 = 底图绿 × (1 − 不透明度) → 反推出人像在这一点有多不透明（底图太暗的点算不出，跳过）
+      // 底图绿太暗（深红底）时改用蓝通道：品红的蓝是 255 → 成品蓝 = 底图蓝 + (255 − 底图蓝) × 不透明度
+      const alphaAt = (x: number, y: number) => {
+        const i = (y * W + x) * 3;
+        if (base[i + 1] >= 40) return 1 - out[i + 1] / base[i + 1];
+        if (base[i + 2] <= 215) return (out[i + 2] - base[i + 2]) / (255 - base[i + 2]);
+        return NaN;
+      };
+      const pink = (x: number, y: number) => alphaAt(x, y) > 0.5;
       const msgs: string[] = [];
       const pic = !CENTER_SUBJECT.includes(id);
       if (pic) {
-        // ① 不露缝 / 没有平直断口：人像的「下边界」（这一点是人像、下面一点不是）如果在同一行上连着一大片，
-        //    就是被一刀切平的断口（照片下沿、或被盖回的底图擦掉一截）露在外面；自然的轮廓（手、袖口）下边界分散在不同行。
+        // ① 没有硬断口：人像在某点还很实（> 0.6），往下 3px 就几乎没了（< 0.15）——这种「硬下边」如果在同一行连着一大片，
+        //    就是一刀切平的断口露在外面。手、袖口的自然轮廓分散在不同行；伸出牌匾两边的部分是慢慢淡出（不是硬边），都不算。
         let has = 0;
         for (let x = p.x0; x < p.x1; x++) if (pink(x, p.y0 - 20)) has++;
         if (!has) msgs.push('牌匾上面 20px 没有人像（人像太小 / 没出来）');
@@ -55,13 +63,13 @@ const W = 1080, H = 1620, TH = 40;
         // 牌匾上沿往上 4px 以内结束的（手搭在牌匾上）算贴着牌匾，不算断口
         for (let y = Math.max(0, p.y0 - 120); y < p.y0 - 4; y++) {
           let n = 0;
-          for (let x = 0; x < W; x++) if (pink(x, y) && !pink(x, y + 1)) n++;
+          for (let x = 0; x < W; x++) { const a = alphaAt(x, y), b = alphaAt(x, y + 3); if (a > 0.6 && b < 0.15) n++; }
           if (n > worst) { worst = n; worstY = y; }
         }
         if (worst > 40) msgs.push(`牌匾上面 y${worstY} 有一道平直断口（${worst} 列）`);
-        // ②
+        // ② 牌匾上沿以下、牌匾两边以外：看不见人像
         let side = 0;
-        for (let y = p.y0; y < Math.min(H, p.y1); y += 2) for (const [a, b] of [[0, p.x0 - 2], [p.x1 + 2, W]]) for (let x = a; x < b; x += 2) if (pink(x, y)) side++;
+        for (let y = p.y0; y < Math.min(H, p.y1); y += 2) for (const [a, b] of [[0, p.x0 - 2], [p.x1 + 2, W]]) for (let x = a; x < b; x += 2) if (alphaAt(x, y) > 0.25) side++;
         if (side > 20) msgs.push(`牌匾两边有人像露出（${side} 点）`);
         // ③
         const tb = TEXT_BOTTOM[id] ?? TEXT_BOTTOM_DEFAULT;
