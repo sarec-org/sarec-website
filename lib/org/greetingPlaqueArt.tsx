@@ -13,6 +13,8 @@ import sharp from 'sharp';
 import { greetFaces, mw, toPng, dataUrl, placePortrait, type Faces, type Portrait } from './greetingArt';
 import { PLAQUE, CENTER_SUBJECT, type Plaque } from './greetingPlaque';
 import { TEXT_BOTTOM, TEXT_BOTTOM_DEFAULT } from './greetingTextBottom';
+import { PORTRAIT_POS } from './greetingPortraitPos';
+import { PORTRAIT_FIX } from './greetingPortraitFix';
 import { LARGE } from './posterTemplates';
 
 const W = LARGE.w;
@@ -20,7 +22,7 @@ const H = LARGE.h;
 export const PLAQUE_INK = { dark: '#f8dc98', light: '#14213d' } as const;
 export const SIGN = { size: 66, min: 44, fill: 0.86, spacing: 3, gap: 0.55 } as const;
 /** 人像：脸宽基准（个人版 / 大照片版）、头顶到牌匾压线的距离 = 脸宽 × 这个倍数（样板：脸 ~150，头顶 y≈735，压线 y≈1416） */
-export const PLAQUE_PIC = { faceW: 150, photoFaceW: 200, reach: 4.4, minFaceW: 110, clip: 0.55, headGap: 40, cx: 540, cover: 14 } as const;
+export const PLAQUE_PIC = { faceW: 150, photoFaceW: 200, minFaceW: 110, clip: 0.55, sink: 0.4, headGap: 40, cx: 540, cover: 14 } as const;
 
 export const plaqueOf = (templateId: string | null | undefined): Plaque | null => (templateId && PLAQUE[templateId]) || null;
 
@@ -110,15 +112,22 @@ export function cleanAlpha(png: Buffer): Promise<Buffer> {
   }
   return p;
 }
-export function planPortrait(templateId: string | null, plaque: Plaque, p: Pick<Portrait, 'w' | 'h' | 'face'>, big = false) {
-  const clipY = Math.round(plaque.y0 + (plaque.y1 - plaque.y0) * PLAQUE_PIC.clip);
+export function planPortrait(templateId: string | null, plaque: Plaque, p: Pick<Portrait, 'w' | 'h' | 'face'>, big = false, force?: { cx?: number; faceW?: number }) {
+  const ph = plaque.y1 - plaque.y0;
+  const clipY = Math.round(plaque.y0 + ph * PLAQUE_PIC.clip);
+  // 人像下沿至少伸进牌匾 40%：裁切边藏在牌匾后面，腰和牌匾之间不留缝（ChatGPT 东哥视角 r1）
+  const bottom = Math.round(plaque.y0 + ph * PLAQUE_PIC.sink);
   const tb = (templateId && TEXT_BOTTOM[templateId]) || TEXT_BOTTOM_DEFAULT;
-  let faceW: number = big ? PLAQUE_PIC.photoFaceW : PLAQUE_PIC.faceW;
-  const room = clipY - (tb + PLAQUE_PIC.headGap); // 头顶最高能到 tb + 40
-  if (faceW * PLAQUE_PIC.reach > room) faceW = Math.max(PLAQUE_PIC.minFaceW, Math.floor(room / PLAQUE_PIC.reach));
-  // 头顶：脸框上沿往上约 0.35 个脸宽是头顶（抠像裁到人，图的上沿就是头顶）
-  const top = Math.max(tb + PLAQUE_PIC.headGap, Math.round(clipY - faceW * PLAQUE_PIC.reach));
-  return { clipY, faceW, at: placePortrait(p, faceW, top, PLAQUE_PIC.cx) };
+  const headMin = tb + PLAQUE_PIC.headGap; // 头顶最高到这里
+  const pos = (templateId && (PORTRAIT_FIX[templateId] ?? PORTRAIT_POS[templateId])) || null;
+  let faceW: number = force?.faceW ?? (big ? Math.round(((pos?.[1] ?? PLAQUE_PIC.faceW) * PLAQUE_PIC.photoFaceW) / PLAQUE_PIC.faceW) : pos?.[1] ?? PLAQUE_PIC.faceW);
+  // 人像高 = p.h × 脸宽 / p.face.w；头顶 = 下沿 − 人像高 ≥ headMin，放不下就缩小
+  const maxFaceW = Math.floor(((bottom - headMin) * p.face.w) / p.h);
+  if (faceW > maxFaceW) faceW = Math.max(PLAQUE_PIC.minFaceW, maxFaceW);
+  const height = (p.h * faceW) / p.face.w;
+  const top = Math.max(headMin, Math.round(bottom - height));
+  const cx = force?.cx ?? pos?.[0] ?? PLAQUE_PIC.cx;
+  return { clipY, faceW, at: placePortrait(p, faceW, top, cx) };
 }
 
 // ── 出图 ─────────────────────────────────────────────────────────────

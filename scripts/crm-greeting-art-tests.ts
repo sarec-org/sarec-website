@@ -198,6 +198,8 @@ const ok = (name: string) => { n++; console.log('✓', name); };
       const tb = TEXT_BOTTOM[id] ?? TEXT_BOTTOM_DEFAULT;
       assert.ok(pp.at.top >= tb + PLAQUE_PIC.headGap, `${id} 头顶 ${pp.at.top} 离祝福语（${tb}）至少 40`);
       assert.ok(pp.clipY > p.y0 && pp.clipY < p.y1, `${id} 压线在牌匾里`);
+      assert.ok(pp.at.top + pp.at.height >= p.y0 + (p.y1 - p.y0) * 0.3, `${id} 人像下沿伸进牌匾（不露腰缝）：${pp.at.top + pp.at.height} < ${p.y0}`);
+      assert.ok(pp.at.left + pp.at.width > 0 && pp.at.left < 1080, `${id} 人像在画面里`);
     }
     for (const [cat, sizes] of Array.from(byCat.entries())) assert.equal(sizes.size, 1, `${cat} 同一节日字号一致（${Array.from(sizes)}）`);
     assert.equal(CENTER_SUBJECT.length, 20);
@@ -205,7 +207,7 @@ const ok = (name: string) => { n++; console.log('✓', name); };
       .composite([{ input: Buffer.from([9, 9, 9, 30, 9, 9, 9, 59, 9, 9, 9, 60, 9, 9, 9, 255]), raw: { width: 4, height: 1, channels: 4 }, left: 0, top: 0 }]).png().toBuffer();
     const a = (await sharp(await cleanAlpha(ghost)).raw().toBuffer()).filter((_, i) => i % 4 === 3);
     assert.deepEqual(Array.from(a), [0, 0, 60, 255]);
-    ok('牌匾署名：171 张 × 6 种名片 × 3 样式都一行放得下（44–66，≤ 牌匾 86%）；同一节日字号一致；人像头顶离祝福语 ≥ 40、牌匾压腰；透明度 < 60 归零');
+    ok('牌匾署名：171 张 × 6 种名片 × 3 样式都一行放得下（44–66，≤ 牌匾 86%）；同一节日字号一致；人像头顶离祝福语 ≥ 40、下沿伸进牌匾（不露腰缝）；透明度 < 60 归零');
   }
   console.log(`\n全部通过 ${n} 项`);
 })().catch((e) => { console.error(e); process.exit(1); });
