@@ -119,8 +119,8 @@ export function planPortrait(templateId: string | null, plaque: Plaque, p: Pick<
   const bottom = Math.round(plaque.y0 + ph * PLAQUE_PIC.sink);
   const tb = (templateId && TEXT_BOTTOM[templateId]) || TEXT_BOTTOM_DEFAULT;
   const headMin = tb + PLAQUE_PIC.headGap; // 头顶最高到这里
-  const pos = (templateId && (PORTRAIT_FIX[templateId] ?? PORTRAIT_POS[templateId])) || null;
-  let faceW: number = force?.faceW ?? (big ? Math.round(((pos?.[1] ?? PLAQUE_PIC.faceW) * PLAQUE_PIC.photoFaceW) / PLAQUE_PIC.faceW) : pos?.[1] ?? PLAQUE_PIC.faceW);
+  const pos: number[] | null = (templateId && (PORTRAIT_FIX[templateId] ?? PORTRAIT_POS[templateId])) || null;
+  let faceW: number = force?.faceW ?? (big ? (pos?.[2] ?? Math.round(((pos?.[1] ?? PLAQUE_PIC.faceW) * PLAQUE_PIC.photoFaceW) / PLAQUE_PIC.faceW)) : pos?.[1] ?? PLAQUE_PIC.faceW);
   // 人像高 = p.h × 脸宽 / p.face.w；头顶 = 下沿 − 人像高 ≥ headMin，放不下就缩小
   const maxFaceW = Math.floor(((bottom - headMin) * p.face.w) / p.h);
   if (faceW > maxFaceW) faceW = Math.max(PLAQUE_PIC.minFaceW, maxFaceW);
