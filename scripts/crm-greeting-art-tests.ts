@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import React from 'react';
 (globalThis as unknown as { React: typeof React }).React = React;
+import { PLAQUE, CENTER_SUBJECT } from '@/lib/org/greetingPlaque';
+import { planSign, signCandidates, signWidth, shortCompany, cleanAlpha, planPortrait, SIGN, PLAQUE_PIC } from '@/lib/org/greetingPlaqueArt';
 import { planBand, bandTheme, placePortrait, PERSONAL_PIC, planPhotoText, greetFaces, photoLayout, PHOTO, phraseInk, PHRASE_CONTRAST } from '@/lib/org/greetingArt';
 import { TEXT_BOTTOM, TEXT_BOTTOM_DEFAULT } from '@/lib/org/greetingTextBottom';
 import { cleanCutout } from '@/lib/crm/portrait';
@@ -168,6 +170,42 @@ const ok = (name: string) => { n++; console.log('✓', name); };
     assert.equal(thG.mode, 'dark'); assert.equal(pg.name, thG.name);
     assert.ok(pg.shade[0] > 0.66 && pg.contrast > (await phraseInk(glare, thG, lay)).contrast - 1e-9, '早安一类：暗罩加浓');
     ok('大照片版左侧祝福语：浅底改深棕够 4.5；深底够了不动；深底亮处暗罩加浓');
+  }
+  // 指令 173：牌匾署名
+  {
+    const F = await greetFaces();
+    assert.equal(shortCompany('洛杉矶华人房地产投资与资产管理有限责任公司'), '洛杉矶华人房地产投资与资产管理');
+    assert.equal(shortCompany('Pacific Coast Realty Investment Group, Inc.'), 'Pacific Coast Realty Investment');
+    assert.equal(shortCompany('中美房地产商会'), null);
+    assert.deepEqual(signCandidates({ style: 'company', card: { name: null, company: null }, line: '中美房地产商会 敬贺', fallbackLine: '祝您节日快乐' })[0], ['中美房地产商会', '敬贺']);
+    assert.deepEqual(signCandidates({ style: 'personal', card: { name: '王东', company: '中美房地产商会' }, line: null, fallbackLine: 'x' }), [['中美房地产商会', '王东'], ['王东']]);
+    const cards = [
+      { name: '王东', company: '中美房地产商会' }, { name: '欧阳振华', company: '中美房地产商会' },
+      { name: '王东', company: '洛杉矶华人房地产投资与资产管理有限责任公司' }, { name: '王东', company: 'Pacific Coast Realty Investment Group, Inc.' },
+      { name: null, company: '中美房地产商会' }, { name: '王东', company: null }
+    ];
+    const byCat = new Map<string, Set<number>>();
+    for (const [id, p] of Object.entries(PLAQUE)) {
+      for (const [k, card] of Array.from(cards.entries())) for (const style of ['plain', 'company', 'personal'] as const) {
+        const r = planSign(F, { style, card, line: null, fallbackLine: '祝您节日快乐' }, p);
+        const w = signWidth(F, r.parts, r.size);
+        assert.ok(w <= (p.x1 - p.x0) * SIGN.fill + 0.5, `${id} ${style} 一行放得下（${w} > ${(p.x1 - p.x0) * SIGN.fill}）`);
+        assert.ok(r.size <= SIGN.size && (r.size >= SIGN.min || (!card.name && card.company!.length > 12)), `${id} ${style} 字号 ${r.size} 在 44–66（只有特别长的公司名、又没有姓名时才更小）`);
+        if (style === 'personal' && k === 0) { const s = byCat.get(p.cat) ?? new Set(); s.add(r.size); byCat.set(p.cat, s); }
+      }
+      // 人像：头顶不碰底图祝福语、牌匾压住腰
+      const pp = planPortrait(id, p, { w: 588, h: 737, face: { x: 292, y: 21, w: 158, h: 158 } });
+      const tb = TEXT_BOTTOM[id] ?? TEXT_BOTTOM_DEFAULT;
+      assert.ok(pp.at.top >= tb + PLAQUE_PIC.headGap, `${id} 头顶 ${pp.at.top} 离祝福语（${tb}）至少 40`);
+      assert.ok(pp.clipY > p.y0 && pp.clipY < p.y1, `${id} 压线在牌匾里`);
+    }
+    for (const [cat, sizes] of Array.from(byCat.entries())) assert.equal(sizes.size, 1, `${cat} 同一节日字号一致（${Array.from(sizes)}）`);
+    assert.equal(CENTER_SUBJECT.length, 20);
+    const ghost = await sharp({ create: { width: 4, height: 1, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+      .composite([{ input: Buffer.from([9, 9, 9, 30, 9, 9, 9, 59, 9, 9, 9, 60, 9, 9, 9, 255]), raw: { width: 4, height: 1, channels: 4 }, left: 0, top: 0 }]).png().toBuffer();
+    const a = (await sharp(await cleanAlpha(ghost)).raw().toBuffer()).filter((_, i) => i % 4 === 3);
+    assert.deepEqual(Array.from(a), [0, 0, 60, 255]);
+    ok('牌匾署名：171 张 × 6 种名片 × 3 样式都一行放得下（44–66，≤ 牌匾 86%）；同一节日字号一致；人像头顶离祝福语 ≥ 40、牌匾压腰；透明度 < 60 归零');
   }
   console.log(`\n全部通过 ${n} 项`);
 })().catch((e) => { console.error(e); process.exit(1); });

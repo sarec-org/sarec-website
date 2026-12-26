@@ -164,7 +164,7 @@ const rgba = (c: RGB, a: number) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 const rgb = (c: RGB) => `rgb(${c[0]},${c[1]},${c[2]})`;
 
 // ── 字体、量字、排行 ─────────────────────────────────────────────────
-type Faces = { black: Metrics; bold: Metrics; sans: Metrics; files: { name: string; data: Buffer; weight: 700 | 900; style: 'normal' }[] };
+export type Faces = { black: Metrics; bold: Metrics; sans: Metrics; files: { name: string; data: Buffer; weight: 700 | 900; style: 'normal' }[] };
 let facesCache: Promise<Faces> | null = null;
 function faces(): Promise<Faces> {
   if (!facesCache) {
@@ -184,7 +184,7 @@ function faces(): Promise<Faces> {
 
 type Weight = 900 | 700;
 /** 量一行字宽（宋体子集没有的字按黑体量） */
-const mw = (F: Faces, wt: Weight, text: string, size: number) => measure(wt === 900 ? F.black : F.bold, text, size, 0, F.sans);
+export const mw = (F: Faces, wt: Weight, text: string, size: number) => measure(wt === 900 ? F.black : F.bold, text, size, 0, F.sans);
 
 /** 折行：英文、数字按词断，中文逐字；行首不放标点 */
 function wrapText(F: Faces, wt: Weight, text: string, size: number, w: number): string[] {
@@ -303,7 +303,7 @@ function Rows({ laid, align, ink = DARK_INK }: { laid: Laid[]; align: 'flex-star
   );
 }
 
-const dataUrl = (b: Buffer, mime: string) => `data:${mime};base64,${b.toString('base64')}`;
+export const dataUrl = (b: Buffer, mime: string) => `data:${mime};base64,${b.toString('base64')}`;
 
 // ── 抠像人像 ─────────────────────────────────────────────────────────
 export type Face = { x: number; y: number; w: number; h: number };
@@ -387,7 +387,7 @@ function BandBg({ th, top, fade }: { th: Theme; top: number; fade: number }) {
   );
 }
 
-async function toPng(node: JSX.Element, F: Faces): Promise<Buffer> {
+export async function toPng(node: JSX.Element, F: Faces): Promise<Buffer> {
   const res = new ImageResponse(node, { width: W, height: H, fonts: F.files });
   return Buffer.from(await res.arrayBuffer());
 }

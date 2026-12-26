@@ -17,12 +17,12 @@ export function orgBadge(): Promise<Buffer> {
 }
 
 /** 底图（模板大图）→ 商会公司版祝福图（1080×1620 PNG） */
-export async function holidayGreetingPng(image: Buffer, categoryKey: string | null): Promise<Buffer> {
-  return renderGreeting({ image, style: 'company', card: ORG_CARD, line: ORG_SIGN, logo: await orgBadge(), categoryKey });
+export async function holidayGreetingPng(image: Buffer, categoryKey: string | null, templateId: string | null = null): Promise<Buffer> {
+  return renderGreeting({ image, style: 'company', card: ORG_CARD, line: ORG_SIGN, logo: await orgBadge(), categoryKey, templateId });
 }
 
 /** 邮件用：720 宽 JPEG */
-export async function holidayGreetingJpeg(image: Buffer, categoryKey: string | null): Promise<Buffer> {
-  const png = await holidayGreetingPng(image, categoryKey);
+export async function holidayGreetingJpeg(image: Buffer, categoryKey: string | null, templateId: string | null = null): Promise<Buffer> {
+  const png = await holidayGreetingPng(image, categoryKey, templateId);
   return sharp(png).resize(720).jpeg({ quality: 84, mozjpeg: true }).toBuffer();
 }

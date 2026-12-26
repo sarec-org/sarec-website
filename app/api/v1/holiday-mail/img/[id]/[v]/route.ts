@@ -20,7 +20,7 @@ export const GET = handler(async (req: Request, { params }: { params: { id: stri
   if (!rows[0]?.ok) return fail('not_found', '没有这张图', 404);
   let jpg: Buffer;
   try {
-    jpg = await holidayGreetingJpeg(await fetchTemplateImage(tpl, 'l', siteUrl(req)), tpl.category_key);
+    jpg = await holidayGreetingJpeg(await fetchTemplateImage(tpl, 'l', siteUrl(req)), tpl.category_key, tpl.id);
   } catch (e) {
     console.error('[holiday-mail img]', e instanceof Error ? e.message : 'unknown');
     return fail('greeting_failed', '祝福图暂时出不来', 500);
