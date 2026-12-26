@@ -186,6 +186,26 @@ const realTransport: Transport = {
   }
 };
 let transport: Transport = realTransport;
+
+/** 祝福图能不能出：和图片接口同一段代码（取底图 → 商会公司版） */
+async function realImageCheck(tpl: Tpl): Promise<boolean> {
+  try {
+    const { fetchTemplateImage, getTemplate } = await import('@/lib/org/posterTemplates');
+    const { holidayGreetingJpeg } = await import('@/lib/org/holidayMailArt');
+    const full = await getTemplate(tpl.id);
+    if (!full) return false;
+    const jpg = await holidayGreetingJpeg(await fetchTemplateImage(full, 'l', mailBase()), full.category_key);
+    return jpg.length > 10000;
+  } catch (e) {
+    console.error('[holiday-mail] image check', e instanceof Error ? e.message : 'unknown');
+    return false;
+  }
+}
+let imageCheck: (tpl: Tpl) => Promise<boolean> = realImageCheck;
+/** 测试用：换掉「祝福图能不能出」的检查；传 null 恢复 */
+export function setHolidayImageCheckForTest(f: ((tpl: Tpl) => Promise<boolean>) | null) {
+  imageCheck = f ?? realImageCheck;
+}
 /** 测试用：换成假的发送；传 null 恢复 */
 export function setHolidayTransportForTest(t: Transport | null) {
   transport = t ?? realTransport;
@@ -228,6 +248,12 @@ export async function runHolidayMail(now: Date = new Date()): Promise<RunResult>
     await noteRun(f.key, year, '没有上架的祝福图，没有发');
     await recordException('holiday_mail', `holiday_mail:${f.key}:${year}`, f.key, `节日祝福邮件（${f.name}）没有发：这个节日没有上架的祝福图，请在后台「海报模板」上架一张`);
     return { holiday: f.key, year, sent: 0, blocked: 'no_image' };
+  }
+  // 发之前先把祝福图真出一次：出不来就整次不发（免得几百封邮件里都是一张破图）
+  if (!(await imageCheck(tpl))) {
+    await noteRun(f.key, year, '祝福图出不来，没有发');
+    await recordException('holiday_mail', `holiday_mail:${f.key}:${year}`, f.key, `节日祝福邮件（${f.name}）没有发：祝福图出不来，请在后台「海报模板」检查这个节日的祝福图`);
+    return { holiday: f.key, year, sent: 0, blocked: 'image_failed' };
   }
   const pool = getPool();
   const all = await audience({ audience: 'all' });

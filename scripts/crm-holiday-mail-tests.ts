@@ -31,6 +31,8 @@ async function main() {
     one: async (m) => { tests.push(m); return { id: `hm-test-${++seq}` }; },
     batch: async (ms) => { sent.push(...ms); return { ids: ms.map(() => `hm-r-${++seq}`) }; }
   });
+  let imgOk = true; // 测试库的模板底图是假地址：祝福图检查换成可控的
+  hm.setHolidayImageCheckForTest(async () => imgOk);
 
   // ── 测试数据（全是 example.com 假人）────────────────────────────────
   await pool.query(`DELETE FROM holiday_mail_sends`);
@@ -177,6 +179,14 @@ async function main() {
   await pool.query(`DELETE FROM crm_settings WHERE key = 'resend_daily_quota'`);
   ok('额度（quotaState）不够 → 整次不发、不占位，留到能发');
 
+  // 10b 祝福图出不来：整次不发、不占位
+  imgOk = false;
+  r = await hm.runHolidayMail(T('2027-12-25T17:00:00Z'));
+  assert.equal(r.blocked, 'image_failed'); assert.equal(sent.length, n1);
+  assert.equal((await pool.query(`SELECT 1 FROM holiday_mail_sends WHERE holiday_key = 'christmas'`)).rows.length, 0, '图出不来不占位');
+  imgOk = true;
+  ok('祝福图出不来 → 整次不发、不占位（不会发出破图邮件）');
+
   // 11 没有祝福图的节日不发
   await hm.holidayMailAction(admin, { action: 'switch', key: 'memorial_day', on: true });
   r = await hm.runHolidayMail(T('2027-05-31T16:00:00Z'));
@@ -239,6 +249,7 @@ async function main() {
   ok(`定时任务接口：不带 / 带错密钥 401；带对了按规则跑（这次：${gj.skipped}）`);
 
   hm.setHolidayTransportForTest(null);
+  hm.setHolidayImageCheckForTest(null);
   console.log(`\n全部通过：${passed} 项`);
   await pool.end();
 }

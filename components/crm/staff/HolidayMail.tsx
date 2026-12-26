@@ -160,28 +160,28 @@ export function HolidayMail({ initial }: { initial?: Data } = {}) {
       {/* 全部节日 */}
       <h2 className={styles.h}>每个节日开不开（按日期，最近的在前）</h2>
       <p className={styles.small}>点「看这个」在上面看它的祝福图、邮件和发送结果。节日日期在「节日日期表」里改。</p>
-      <div className={styles.tableWrap}>
-        <table className={styles.table}>
-          <thead><tr><th>节日</th><th>下一次</th><th>发不发</th><th></th></tr></thead>
-          <tbody>
-            {[...upcoming, ...others].map((x) => (
-              <tr key={x.key} style={x.key === key ? { background: '#FFF8E6' } : undefined}>
-                <td>{x.name}{!x.image && <span className={`${styles.badge} ${styles.badgeRed}`}>没有祝福图</span>}</td>
-                <td>{x.next ?? '—'}</td>
-                <td>
-                  <button className={`${styles.btn} ${styles.btnSmall} ${x.on ? '' : styles.btnGhost}`} disabled={!!busy} aria-pressed={x.on}
-                    onClick={() => post({ action: 'switch', key: x.key, on: !x.on }, 'sw' + x.key)}>{x.on ? '开着（点一下关）' : '关着（点一下开）'}</button>
-                  {x.on !== x.defaultOn && <span className={styles.small}> 默认{x.defaultOn ? '开' : '关'}</span>}
-                </td>
-                <td>
-                  {x.key === key ? <span className={styles.small}>正在看</span> : (
-                    <button className={`${styles.btn} ${styles.btnQuiet} ${styles.btnSmall}`} onClick={() => load(x.key)}>看这个</button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {/* 一行一个节日：手机上也不用左右滑（ChatGPT 东哥视角 r2） */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {[...upcoming, ...others].map((x) => {
+          const cur = x.key === key;
+          return (
+            <div key={x.key} className={styles.card} style={{ margin: 0, padding: '12px 14px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 12px', ...(cur ? { background: 'rgba(201,165,104,0.16)', boxShadow: 'inset 4px 0 0 #C9A568' } : {}) }}>
+              <div style={{ flex: '1 1 160px', minWidth: 0 }}>
+                <span style={{ fontWeight: 700 }}>{x.name}</span>
+                <span className={styles.small}>　{x.next ?? '日期表里没有以后的日期'}</span>
+                {!x.image && <span className={`${styles.badge} ${styles.badgeRed}`}>没有祝福图</span>}
+                {x.on !== x.defaultOn && <span className={styles.small}>　默认{x.defaultOn ? '开' : '关'}</span>}
+              </div>
+              <div className={styles.btnRow} style={{ margin: 0, flex: '0 0 auto' }}>
+                <button className={`${styles.btn} ${styles.btnSmall} ${x.on ? '' : styles.btnGhost}`} disabled={!!busy} aria-pressed={x.on}
+                  onClick={() => post({ action: 'switch', key: x.key, on: !x.on }, 'sw' + x.key)}>{x.on ? '开着（点一下关）' : '关着（点一下开）'}</button>
+                {cur ? <span className={styles.small} style={{ color: '#E8C98A', fontWeight: 700, alignSelf: 'center', padding: '0 8px' }}>正在看</span> : (
+                  <button className={`${styles.btn} ${styles.btnQuiet} ${styles.btnSmall}`} onClick={() => load(x.key)}>看这个</button>
+                )}
+              </div>
+            </div>
+          );
+        })}
       </div>
     </>
   );
