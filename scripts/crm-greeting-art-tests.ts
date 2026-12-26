@@ -10,7 +10,7 @@ import { PLAQUE, CENTER_SUBJECT } from '@/lib/org/greetingPlaque';
 import { planSign, signCandidates, signWidth, shortCompany, cleanAlpha, planPortrait, SIGN, PLAQUE_PIC } from '@/lib/org/greetingPlaqueArt';
 import { planBand, bandTheme, placePortrait, PERSONAL_PIC, planPhotoText, greetFaces, photoLayout, PHOTO, phraseInk, PHRASE_CONTRAST } from '@/lib/org/greetingArt';
 import { TEXT_BOTTOM, TEXT_BOTTOM_DEFAULT } from '@/lib/org/greetingTextBottom';
-import { cleanCutout } from '@/lib/crm/portrait';
+import { cleanCutout, trimFurniture } from '@/lib/crm/portrait';
 import { renderGreeting, STYLES } from '@/lib/org/greetings';
 
 const base = { line: null, defaultLine: null, fallbackLine: '祝您节日快乐', logo: null };
@@ -134,6 +134,24 @@ const ok = (name: string) => { n++; console.log('✓', name); };
   const empty = await sharp({ create: { width: 200, height: 200, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer();
   assert.equal(await cleanCutout(empty, { x: 50, y: 50, w: 40, h: 40 }), null);
   ok('抠像清理：去掉半透明光圈和远处小块，裁到人；没有人 / 脸不在人身上判不合格');
+
+  // 7c2 家具边（指令 174）：下半身右边贴着一块直边方块 → 去掉，人和白袖口不动；身子慢慢变宽（衣摆、胳膊）不算家具
+  {
+    const w = 300, h = 600, px = Buffer.alloc(w * h * 4);
+    const put = (x: number, y: number, v: number) => { const i = (y * w + x) * 4; px[i] = v; px[i + 1] = v; px[i + 2] = v + 30; px[i + 3] = 255; };
+    for (let y = 50; y < 560; y++) for (let x = 60; x < 200 + Math.floor((y - 50) / 40); x++) put(x, y, 30); // 人，右边慢慢往外
+    for (let y = 400; y < 560; y++) for (let x = 200 + Math.floor((y - 50) / 40); x < 240; x++) put(x, y, 18); // 椅背：齐上沿、直外沿、到底
+    for (let y = 520; y < 528; y++) for (let x = 205; x < 214; x++) put(x, y, 200); // 白袖口从人身上伸出一点
+    const n = trimFurniture(px, w, h);
+    const A = (x: number, y: number) => px[(y * w + x) * 4 + 3];
+    assert.ok(n > 5000, `去掉 ${n}`);
+    assert.equal(A(235, 450), 0); assert.equal(A(230, 540), 0);
+    assert.equal(A(150, 450), 255); assert.equal(A(205, 300), 255); assert.equal(A(207, 524), 255, '白袖口留着');
+    const body = Buffer.alloc(w * h * 4);
+    for (let y = 50; y < 560; y++) for (let x = 60; x < 200 + Math.floor(Math.max(0, y - 380) / 3); x++) { const i = (y * w + x) * 4; body[i] = 30; body[i + 3] = 255; } // 衣摆慢慢变宽
+    assert.equal(trimFurniture(body, w, h), 0, '慢慢变宽不是家具');
+  }
+  ok('家具边：贴着下半身的直边方块去掉，人、白袖口不动；身子慢慢变宽不误删');
 
   // 8 出图：四种样式都是 1080×1620 PNG（不画「AI生成」）；大照片版没人像按个人版出、有人像出大照片
   const img = await solid(30, 60, 170);
