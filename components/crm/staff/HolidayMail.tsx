@@ -97,10 +97,22 @@ export function HolidayMail({ initial }: { initial?: Data } = {}) {
           <h2 className={styles.h}>这一次：{f.name}{f.next ? ` · ${f.next}` : ''}{f.days === 0 ? '（今天）' : f.days != null && f.days > 0 ? `（还有 ${f.days} 天）` : ''}</h2>
           <div className={styles.card}>
             <p className={styles.cardTitle}>
-              {f.name}：{!f.on ? '不发' : d.live ? (f.image ? '会发' : '没有祝福图，不会发') : '开着，但总开关关着，暂时不会发'}
+              {f.name}：{!f.on ? '不发' : !f.image ? '没有祝福图，不会发' : d.live ? '会发' : '暂不发送'}
               <span className={`${styles.badge} ${f.on ? styles.badgeGreen : styles.badgeMuted}`}>{f.on ? '这个节日开着' : '这个节日关着'}</span>
-              {!d.live && <span className={`${styles.badge} ${styles.badgeMuted}`}>总开关关着</span>}
             </p>
+            {f.on && f.image && !d.live && <p className={styles.small} style={{ margin: '0 0 8px' }}>节日开关已开；打开上面的总开关后才会发送。</p>}
+            {/* 先发给我自己看一封：放在节日标题下面，首屏就能看到（ChatGPT 东哥视角 r1） */}
+            {f.image && (
+              <div style={{ margin: '4px 0 12px' }}>
+                <div className={styles.btnRow}>
+                  <button className={styles.btn} disabled={!!busy || changed} onClick={() => post({ action: 'test', key: f.key }, 'test')}>{busy === 'test' ? '正在发…' : '先发给我自己看一封'}</button>
+                </div>
+                <p className={styles.small} style={{ margin: '4px 0 0' }}>
+                  {changed ? '文字改了还没保存，先保存再发给自己看。' : `只发到您自己的邮箱 ${d.me}；总开关关着也能发，不占这个节日的名额。`}
+                  {f.lastTest ? ` 上次发给自己：${when(f.lastTest.at)}（${f.lastTest.to}）。` : ''}
+                </p>
+              </div>
+            )}
             <p className={styles.small} style={{ margin: '0 0 8px' }}>收件人 {d.recipients} 人 · 发送时间：{f.next ?? '（日期表里没有以后的日期）'} 洛杉矶时间 {d.sendHour}:00</p>
             <div className={styles.btnRow} style={{ marginBottom: 12 }}>
               <button className={`${styles.btn} ${f.on ? styles.btnGhost : ''}`} disabled={!!busy} onClick={() => post({ action: 'switch', key: f.key, on: !f.on }, 'sw' + f.key)}>{f.on ? `关掉「${f.name}」` : `打开「${f.name}」`}</button>
@@ -127,13 +139,6 @@ export function HolidayMail({ initial }: { initial?: Data } = {}) {
                     <button className={styles.btn} disabled={!!busy || !changed} onClick={() => post({ action: 'text', key: f.key, subject, body: bodyText }, 'tx')}>{busy === 'tx' ? '正在保存…' : changed ? '保存文字' : '文字没改动'}</button>
                     {f.custom && <button className={`${styles.btn} ${styles.btnQuiet}`} disabled={!!busy} onClick={() => { if (window.confirm('恢复成默认文字？')) post({ action: 'text', key: f.key, subject: '', body: '' }, 'tx'); }}>恢复默认文字</button>}
                   </div>
-                  <div className={styles.btnRow} style={{ marginTop: 12 }}>
-                    <button className={styles.btn} disabled={!!busy || changed} onClick={() => post({ action: 'test', key: f.key }, 'test')}>{busy === 'test' ? '正在发…' : '先发给我自己看一封'}</button>
-                  </div>
-                  <p className={styles.small}>
-                    {changed ? '文字改了还没保存，先保存再发给自己看。' : `只发到您自己的邮箱 ${d.me}，不占这个节日的名额，总开关关着也能发。`}
-                    {f.lastTest ? ` 上次发给自己：${when(f.lastTest.at)}（${f.lastTest.to}）。` : ''}
-                  </p>
 
                   <p className={styles.label} style={{ marginTop: 16 }}>发送结果</p>
                   {f.stats ? (
