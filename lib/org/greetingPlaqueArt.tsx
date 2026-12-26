@@ -22,7 +22,7 @@ const H = LARGE.h;
 export const PLAQUE_INK = { dark: '#f8dc98', light: '#14213d' } as const;
 export const SIGN = { size: 66, min: 44, fill: 0.86, spacing: 3, gap: 0.55 } as const;
 /** 人像：脸宽基准（个人版 / 大照片版）、头顶到牌匾压线的距离 = 脸宽 × 这个倍数（样板：脸 ~150，头顶 y≈735，压线 y≈1416） */
-export const PLAQUE_PIC = { faceW: 150, photoFaceW: 200, minFaceW: 110, clip: 0.55, sink: 0.4, headGap: 40, cx: 540, cover: 14 } as const;
+export const PLAQUE_PIC = { faceW: 150, photoFaceW: 200, minFaceW: 110, clip: 0.55, sink: 0.4, headGap: 40, cx: 540, inset: 6 } as const;
 
 export const plaqueOf = (templateId: string | null | undefined): Plaque | null => (templateId && PLAQUE[templateId]) || null;
 
@@ -124,10 +124,15 @@ export function planPortrait(templateId: string | null, plaque: Plaque, p: Pick<
   // 人像高 = p.h × 脸宽 / p.face.w；头顶 = 下沿 − 人像高 ≥ headMin，放不下就缩小
   const maxFaceW = Math.floor(((bottom - headMin) * p.face.w) / p.h);
   if (faceW > maxFaceW) faceW = Math.max(PLAQUE_PIC.minFaceW, maxFaceW);
+  // 人像整个宽度都要在牌匾左右边以内：袖口、手臂不伸出牌匾，下面的裁切边才都藏得住（ChatGPT 东哥视角 r2）
+  const pw = plaque.x1 - plaque.x0 - PLAQUE_PIC.inset * 2;
+  if ((p.w * faceW) / p.face.w > pw) faceW = Math.floor((pw * p.face.w) / p.w);
   const height = (p.h * faceW) / p.face.w;
   const top = Math.max(headMin, Math.round(bottom - height));
-  const cx = force?.cx ?? pos?.[0] ?? PLAQUE_PIC.cx;
-  return { clipY, faceW, at: placePortrait(p, faceW, top, cx) };
+  const want = force?.cx ?? pos?.[0] ?? PLAQUE_PIC.cx;
+  const at = placePortrait(p, faceW, top, want);
+  const left = Math.min(Math.max(at.left, plaque.x0 + PLAQUE_PIC.inset), plaque.x1 - PLAQUE_PIC.inset - at.width);
+  return { clipY, faceW, at: { ...at, left } };
 }
 
 // ── 出图 ─────────────────────────────────────────────────────────────
@@ -143,7 +148,6 @@ export async function renderPlaque(o: PlaqueInput): Promise<Buffer> {
   const pic = usePic && o.portrait ? { ...planPortrait(o.templateId, plaque, o.portrait, o.big), png: await cleanAlpha(o.portrait.png) } : null;
   const base = dataUrl(o.image, 'image/jpeg');
   const pw = plaque.x1 - plaque.x0, ph = plaque.y1 - plaque.y0;
-  const cv = PLAQUE_PIC.cover;
   return toPng(
     <div style={{ width: W, height: H, display: 'flex', position: 'relative', fontFamily: 'NotoSerifSC, NotoSansSC' }}>
       <img alt="" src={base} width={W} height={H} style={{ position: 'absolute', left: 0, top: 0, width: W, height: H }} />
@@ -154,8 +158,9 @@ export async function renderPlaque(o: PlaqueInput): Promise<Buffer> {
       )}
       {pic && (
         // 牌匾（连边框）原样盖回人像上面：牌匾压住腰
-        <div style={{ position: 'absolute', left: plaque.x0 - cv, top: plaque.y0 - cv, width: pw + cv * 2, height: ph + cv * 2, display: 'flex', overflow: 'hidden' }}>
-          <img alt="" src={base} width={W} height={H} style={{ position: 'absolute', left: -(plaque.x0 - cv), top: -(plaque.y0 - cv), width: W, height: H }} />
+        // 只盖牌匾本身（量的框含金边），上沿不往外扩：往外扩会把牌匾上面的腰擦掉、露出一条缝（r2）
+        <div style={{ position: 'absolute', left: plaque.x0, top: plaque.y0, width: pw, height: ph, display: 'flex', overflow: 'hidden' }}>
+          <img alt="" src={base} width={W} height={H} style={{ position: 'absolute', left: -plaque.x0, top: -plaque.y0, width: W, height: H }} />
         </div>
       )}
       <div style={{ position: 'absolute', left: plaque.x0, top: plaque.y0, width: pw, height: ph, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
