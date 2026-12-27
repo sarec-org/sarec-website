@@ -13,6 +13,7 @@ import { runPrepReminders } from '@/lib/crm/prep';
 import { runPayReminders } from '@/lib/crm/payLinks';
 import { scanJoinFollowups } from '@/lib/crm/join';
 import { inferRegions } from '@/lib/crm/regions';
+import { siteUrl } from '@/lib/crm/http';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -79,6 +80,14 @@ async function run(req: Request) {
   } catch (e) {
     await recordException('prep_reminder', `prep_reminder:${laToday()}`, null, e instanceof Error ? e.message : 'error');
     out.prep = 'error';
+  }
+  // 指令 165：未来 14 天内的节日，祝福分类里没有上架的图 → 给东哥发一封提醒（同一节日同一年一次，只读数据库）
+  try {
+    const { runGreetingGapCheck } = await import('@/lib/org/greetingGap');
+    out.greetingGap = await runGreetingGapCheck(new Date(), siteUrl(req));
+  } catch (e) {
+    await recordException('greeting_gap', `greeting_gap:${laToday()}`, null, e instanceof Error ? e.message : 'error');
+    out.greetingGap = 'error';
   }
   try {
     out.payReminders = await runPayReminders(new Date());
