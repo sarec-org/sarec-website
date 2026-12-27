@@ -11,6 +11,8 @@
  */
 import sharp from 'sharp';
 import { greetFaces, mw, toPng, dataUrl, placePortrait, type Faces, type Portrait } from './greetingArt';
+import { measure, type Metrics } from './fontMetrics';
+import { narrowLatin, NARROW_LATIN } from './greetingNarrowFont';
 import { PLAQUE, CENTER_SUBJECT, type Plaque } from './greetingPlaque';
 import { TEXT_BOTTOM, TEXT_BOTTOM_DEFAULT } from './greetingTextBottom';
 import { PORTRAIT_POS } from './greetingPortraitPos';
@@ -20,7 +22,7 @@ import { LARGE } from './posterTemplates';
 const W = LARGE.w;
 const H = LARGE.h;
 export const PLAQUE_INK = { dark: '#f8dc98', light: '#14213d' } as const;
-export const SIGN = { size: 66, min: 44, fill: 0.86, spacing: 3, gap: 0.55 } as const;
+export const SIGN = { size: 66, min: 44, floor: 34, fill: 0.86, wideFill: 0.92, spacing: 3, gap: 0.55, coSmall: 0.72 } as const;
 /** 人像：脸宽基准（个人版 / 大照片版）、头顶到牌匾压线的距离 = 脸宽 × 这个倍数（样板：脸 ~150，头顶 y≈735，压线 y≈1416） */
 export const PLAQUE_PIC = { faceW: 150, photoFaceW: 200, minFaceW: 110, clip: 0.6, sink: 0.48, headGap: 40, cx: 540, fade: 110, fadeX: 48 } as const;
 
@@ -36,27 +38,64 @@ export function shortCompany(c: string): string | null {
 }
 
 export type SignStyle = 'plain' | 'company' | 'personal';
-export type SignInput = { style: SignStyle; card: { name: string | null; company: string | null }; line: string | null; fallbackLine: string };
+/** pic：这张图上有没有人像（个人版放不下时：有人像只写公司名，没人像保留姓名、公司名缩小） */
+export type SignInput = { style: SignStyle; card: { name: string | null; company: string | null }; line: string | null; fallbackLine: string; pic?: boolean };
 /** 一个候选 = 几段字（段与段之间空 0.55 个字） */
 type Cand = string[];
-export function signCandidates(o: SignInput): Cand[] {
-  const name = o.card.name?.trim() || null;
-  const co = o.card.company?.trim() || null;
-  const short = co ? shortCompany(co) : null;
-  const out: Cand[] = [];
-  const add = (...p: (string | null)[]) => { const c = p.filter((x): x is string => !!x); if (c.length && !out.some((x) => x.join('|') === c.join('|'))) out.push(c); };
+
+/** 出图时理顺（指令 178-3，不改存的资料）：连续空格并成一个；连字符两边的空格去掉（「Sino -American」→「Sino-American」） */
+export function tidy(s: string | null | undefined): string | null {
+  const t = (s ?? '').replace(/[\s　]+/g, ' ').replace(/ ?([-‐‑–]) ?/g, '$1').trim();
+  return t || null;
+}
+const isLatin = (s: string) => /^[\x20-\x7E]+$/.test(s) && /[A-Za-z]/.test(s);
+
+/**
+ * 署名阶梯（指令 178：公司名任何情况都不许丢；公司版绝不许只剩「敬贺」；仍然一行、不截字）。放不下就按顺序往下走：
+ *   0 全称（公司版「公司 敬贺」、个人版「公司 姓名」、纯祝福「公司 姓名 敬贺」），66→44，占牌匾 86%
+ *   1 去掉「有限公司 / Inc. / LLC」这类后缀
+ *   2 英文公司名换窄体粗字（有字体文件才换），占牌匾宽放到 92%
+ *   3 公司版去掉「敬贺」只写公司名；个人版有人像只写公司名、没人像保留姓名＋公司名缩小（0.72）；纯祝福去掉「敬贺」
+ *   4 字号最小到 34
+ *   5 还放不下：继续缩到放下为止（不丢字），needShort = true，出图页提示会员填公司简称
+ */
+type Stage = { c: Cand; k: number[]; fill: number; min: number; wide: boolean; step: 0 | 1 | 2 | 3 | 4 };
+function stages(o: SignInput): { list: Stage[]; co: string | null } {
+  const name = tidy(o.card.name);
+  const full = tidy(o.card.company);
+  const short = full ? shortCompany(full) : null;
+  const co = short ?? full;
+  const list: Stage[] = [];
+  const add = (step: Stage['step'], p: (string | null)[], k: number[] | null = null, wide = false, min: number = SIGN.min) => {
+    const idx = p.map((x, i) => (x ? i : -1)).filter((i) => i >= 0);
+    const c = idx.map((i) => p[i] as string);
+    if (!c.length) return;
+    const kk = idx.map((i) => (k ? k[i] : 1));
+    if (!list.some((x) => x.c.join('|') === c.join('|') && x.k.join() === kk.join() && x.wide === wide && x.min === min)) list.push({ c, k: kk, fill: wide ? SIGN.wideFill : SIGN.fill, min, wide, step });
+  };
+  if (o.line) add(0, splitLine(o.line));
   if (o.style === 'company') {
-    if (o.line) add(...splitLine(o.line));
-    if (co) { add(co, '敬贺'); add(short, '敬贺'); if (name) add(name, '敬贺'); else add(short ?? co); }
-    else if (name) add(name, '敬贺');
+    if (full) {
+      add(0, [full, '敬贺']); if (short) add(1, [short, '敬贺']); add(2, [co, '敬贺'], null, true);
+      add(3, [co], null, true); add(4, [co], null, true, SIGN.floor);
+    } else if (name) add(0, [name, '敬贺']);
   } else if (o.style === 'personal') {
-    if (o.line) add(...splitLine(o.line));
-    if (co || name) { add(co, name); if (short) add(short, name); if (name) add(name); else add(short ?? co); }
-  } else {
-    if (o.line) add(...splitLine(o.line));
-    if (co || name) { add(co, name, '敬贺'); if (short) add(short, name, '敬贺'); if (name) add(name, '敬贺'); }
-  }
-  if (!out.length) add(...splitLine(o.fallbackLine));
+    if (full) {
+      add(0, [full, name]); if (short) add(1, [short, name]); add(2, [co, name], null, true);
+      const last: [(string | null)[], number[] | null] = o.pic || !name ? [[co], null] : [[name, co], [1, SIGN.coSmall]];
+      add(3, last[0], last[1], true); add(4, last[0], last[1], true, SIGN.floor);
+    } else if (name) add(0, [name]);
+  } else if (full) {
+    add(0, [full, name, '敬贺']); if (short) add(1, [short, name, '敬贺']); add(2, [co, name, '敬贺'], null, true);
+    add(3, [co, name], null, true); add(4, [co, name], null, true, SIGN.floor);
+  } else if (name) add(0, [name, '敬贺']);
+  if (!list.length) add(0, splitLine(o.fallbackLine));
+  return { list, co };
+}
+/** 候选（从全到短），测试和旧调用用 */
+export function signCandidates(o: SignInput): Cand[] {
+  const out: Cand[] = [];
+  for (const s of stages(o).list) if (!out.some((x) => x.join('|') === s.c.join('|'))) out.push(s.c);
   return out;
 }
 /** 用户自己写的一句：按第一个空格分成两段（「中美房地产商会 敬贺」→ 两段，中间空 0.55 字），没有空格就一段 */
@@ -65,13 +104,17 @@ function splitLine(l: string): string[] {
   const i = t.lastIndexOf(' ');
   return i > 0 ? [t.slice(0, i), t.slice(i + 1)] : [t];
 }
-export function signWidth(F: Faces, c: Cand, size: number): number {
-  const chars = c.reduce((n, p) => n + Array.from(p).length, 0);
-  return c.reduce((w, p) => w + mw(F, 900, p, size), 0) + SIGN.gap * size * (c.length - 1) + SIGN.spacing * chars;
+/** 窄体：哪几段用英文窄体粗字（只有字体文件在、这段是纯英文公司名、走到第 2 步以后） */
+type Narrow = boolean[];
+const partW = (F: Faces, t: string, size: number, narrow: boolean, NF: Metrics | null) => (narrow && NF ? measure(NF, t, size, 0, F.sans) : mw(F, 900, t, size));
+export function signWidth(F: Faces, c: Cand, size: number, k: number[] = c.map(() => 1), narrow: Narrow = c.map(() => false), NF: Metrics | null = null): number {
+  let w = 0;
+  c.forEach((p, i) => { const s = size * k[i]; w += partW(F, p, s, narrow[i], NF) + SIGN.spacing * Array.from(p).length; });
+  return w + SIGN.gap * size * (c.length - 1);
 }
-/** 在这么宽里放得下的最大字号（≤66），放不下 44 返回 0 */
-function fitSize(F: Faces, c: Cand, maxW: number, min: number = SIGN.min): number {
-  for (let s = SIGN.size; s >= min; s--) if (signWidth(F, c, s) <= maxW) return s;
+/** 在这么宽里放得下的最大字号（≤66），放不下 min 返回 0 */
+function fitSize(F: Faces, c: Cand, maxW: number, min: number, k?: number[], narrow?: Narrow, NF?: Metrics | null): number {
+  for (let s = SIGN.size; s >= min; s--) if (signWidth(F, c, s, k, narrow, NF) <= maxW) return s;
   return 0;
 }
 /** 同一节日用同一字号：按这个节日里最窄的牌匾 */
@@ -85,16 +128,22 @@ function narrowest(cat: string): number {
   }
   return v;
 }
-export function planSign(F: Faces, o: SignInput, plaque: Plaque): { parts: Cand; size: number } {
-  const maxW = Math.min(narrowest(plaque.cat), plaque.x1 - plaque.x0) * SIGN.fill;
-  const cands = signCandidates(o);
-  for (const c of cands) {
-    const s = fitSize(F, c, maxW);
-    if (s) return { parts: c, size: s };
+export type SignPlan = { parts: Cand; size: number; k: number[]; narrow: Narrow; step: 0 | 1 | 2 | 3 | 4 | 5; needShort: boolean };
+/** NF：英文窄体的字宽表（没有字体文件传 null，第 2 步只放宽到 92%） */
+export function planSign(F: Faces, o: SignInput, plaque: Plaque, NF: Metrics | null = null): SignPlan {
+  const base = Math.min(narrowest(plaque.cat), plaque.x1 - plaque.x0);
+  const { list, co } = stages(o);
+  const nar = (st: Stage): Narrow => st.c.map((p) => !!NF && st.wide && p === co && isLatin(p));
+  for (const st of list) {
+    const narrow = nar(st);
+    const s = fitSize(F, st.c, base * st.fill, st.min, st.k, narrow, NF);
+    if (s) return { parts: st.c, size: s, k: st.k, narrow, step: st.step, needShort: false };
   }
-  // 最短的候选 44 都放不下（极少：只有名字也特别长）：再往下缩，仍是一行、不截字
-  const last = cands[cands.length - 1];
-  return { parts: last, size: Math.max(20, fitSize(F, last, maxW, 20)) };
+  // 还放不下：最后一级接着缩（仍是一行、不丢字、不截字），提示填公司简称
+  const st = list[list.length - 1];
+  const narrow = nar(st);
+  const s = Math.max(16, fitSize(F, st.c, base * st.fill, 16, st.k, narrow, NF));
+  return { parts: st.c, size: s, k: st.k, narrow, step: 5, needShort: !!co };
 }
 
 // ── 人像：清残影、定大小和位置 ───────────────────────────────────────
@@ -162,10 +211,11 @@ export type PlaqueInput = SignInput & { image: Buffer; templateId: string; portr
 export async function renderPlaque(o: PlaqueInput): Promise<Buffer> {
   const plaque = plaqueOf(o.templateId);
   if (!plaque) throw new Error('no plaque for template');
-  const F = await greetFaces();
-  const { parts, size } = planSign(F, o, plaque);
+  const [F0, nf] = await Promise.all([greetFaces(), narrowLatin()]);
+  const F: Faces = nf ? { ...F0, files: [...F0.files, nf.file] } : F0;
   const ink = PLAQUE_INK[plaque.tone];
   const usePic = !!o.portrait && o.style === 'personal' && !CENTER_SUBJECT.includes(o.templateId);
+  const { parts, size, k, narrow } = planSign(F, { ...o, pic: usePic }, plaque, nf?.m ?? null);
   const plan = usePic && o.portrait ? planPortrait(o.templateId, plaque, o.portrait, o.big) : null;
   const pic = plan && o.portrait ? { ...plan, png: await placedPortrait(await cleanAlpha(o.portrait.png), plan.at, plaque) } : null;
   const base = dataUrl(o.image, 'image/jpeg');
@@ -187,7 +237,9 @@ export async function renderPlaque(o: PlaqueInput): Promise<Buffer> {
       )}
       <div style={{ position: 'absolute', left: plaque.x0, top: plaque.y0, width: pw, height: ph, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <div style={{ display: 'flex', alignItems: 'center', position: 'relative', top: -3, fontSize: size, fontWeight: 900, color: ink, letterSpacing: SIGN.spacing, lineHeight: 1, whiteSpace: 'nowrap' }}>
-          {parts.map((t, i) => <span key={i} style={{ marginLeft: i ? Math.round(SIGN.gap * size) : 0 }}>{t}</span>)}
+          {parts.map((t, i) => (
+            <span key={i} style={{ marginLeft: i ? Math.round(SIGN.gap * size) : 0, fontSize: Math.round(size * k[i]), ...(narrow[i] ? { fontFamily: NARROW_LATIN.family, fontWeight: 700 } : {}) }}>{t}</span>
+          ))}
         </div>
       </div>
     </div>,

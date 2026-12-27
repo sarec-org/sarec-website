@@ -25,8 +25,10 @@ import { bannedWord } from './texts';
 import { LARGE, fetchTemplateImage, getTemplate, imgUrl } from './posterTemplates';
 import { dateLabel, daysBetween, festivalsAt, laToday, type FestivalAt } from './festivals';
 import { clean } from './posterRender';
-import { renderBand, renderPhoto, type Portrait } from './greetingArt';
-import { plaqueOf, renderPlaque } from './greetingPlaqueArt';
+import { greetFaces, renderBand, renderPhoto, type Portrait } from './greetingArt';
+import { planSign, plaqueOf, renderPlaque } from './greetingPlaqueArt';
+import { PLAQUE } from './greetingPlaque';
+import { narrowLatin } from './greetingNarrowFont';
 import { fetchPortrait, portraitOf } from '@/lib/crm/portrait';
 import { getContactInfo } from '@/lib/crm/contactInfo';
 
@@ -137,7 +139,18 @@ export function defaultLine(c: Pick<GreetCard, 'name' | 'company'>): string | nu
 
 export async function greetingMe(contactId: string) {
   const [card, pr] = await Promise.all([greetingCard(contactId), portraitState(contactId)]);
-  return { card, defaultLine: defaultLine(card), portrait: pr };
+  return { card, defaultLine: defaultLine(card), portrait: pr, ...(await shortHint(card)) };
+}
+
+/** 指令 178-2：公司名在最窄的牌匾上缩到 34 还一行放不下 → 出图页提示填一个公司简称（不悄悄丢掉公司名） */
+export const SHORT_HINT = '公司名太长，牌匾上一行字会很小。可以在下面「落款」里写一个公司简称再出图。';
+async function shortHint(card: GreetCard): Promise<{ needShort: boolean; shortHint: string | null }> {
+  if (!card.company) return { needShort: false, shortHint: null };
+  const [F, nf] = await Promise.all([greetFaces(), narrowLatin()]);
+  const need = Object.values(PLAQUE).some((p) =>
+    (['company', 'personal'] as const).some((style) => planSign(F, { style, card: { name: card.name, company: card.company }, line: null, fallbackLine: FALLBACK_LINE }, p, nf?.m ?? null).needShort)
+  );
+  return { needShort: need, shortHint: need ? SHORT_HINT : null };
 }
 
 /** 指令 168：抠像人像的状态（小程序以后用来提示「人像处理中 / 没抠好」）：none / pending / ok / failed */
