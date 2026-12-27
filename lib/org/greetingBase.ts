@@ -73,7 +73,7 @@ export const GREET_BASE: Record<string, GreetBase> = {
   '0ec4d03f-a2b2-4096-a829-6692942a5deb': { src: 'f1fc4b317cebf4b2', shade: [21, 8, 28], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // labor-day-4
   'de00be92-00d1-48f5-8f8e-703329017756': { src: 'bac508e23bbb309c', shade: [69, 50, 21], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // labor-day-5
   'fc7542f9-94e0-434f-9309-7b17d8e334bf': { src: '41c4c8c171d96e9d', shade: [29, 41, 11], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // labor-day-6
-  '70b1cb87-16bd-48b0-b81b-d8665b558ab5': { src: 'd8f234f98c0ac521', shade: [34, 13, 9], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // lantern-1
+  '70b1cb87-16bd-48b0-b81b-d8665b558ab5': { src: 'd8f234f98c0ac521', shade: [28, 11, 7], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // lantern-1
   'efdb980d-31f5-408d-a73e-cab2975e660e': { src: 'b50b58b6289f2695', shade: [9, 17, 30], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // lantern-2
   '00866e3b-d1e8-4952-8a46-a83a9628979c': { src: '2559dd48bf04225d', shade: [69, 3, 4], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // lantern-3
   '9e56bf1a-5c73-459a-9db2-b8f101fd965e': { src: '3f66cd845e37c7c4', shade: [16, 8, 28], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // lantern-4
@@ -85,7 +85,7 @@ export const GREET_BASE: Record<string, GreetBase> = {
   '59721af8-958c-4788-9ad3-5e8a04e3c9e0': { src: '556611738238adce', shade: [59, 10, 7], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // memorial-day-4
   '5e972586-ff6d-48ce-8765-ff803985a0a5': { src: 'be877be11c6ad75e', shade: [53, 12, 6], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // memorial-day-5
   '814b1029-891d-4ad9-b0d4-35f01dbbbcae': { src: '7e3ecb3f8caf3898', shade: [27, 37, 10], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // memorial-day-6
-  '21411fca-2741-46ce-8c27-8e2a4a309223': { src: 'd736be2bbee3a7c0', shade: [28, 17, 8], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // mid-autumn-1
+  '21411fca-2741-46ce-8c27-8e2a4a309223': { src: 'd736be2bbee3a7c0', shade: [28, 12, 8], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // mid-autumn-1
   '78fd788f-5eb5-472a-adc7-1133bb3ff24d': { src: '63089d18e9844008', shade: [34, 21, 10], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // mid-autumn-2
   'f170a0c9-0b7d-47a4-8f9f-112e68c3c4ca': { src: 'b1799f60001ae8e9', shade: [69, 7, 4], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // mid-autumn-3
   '05d8b1fa-3537-4c32-960c-19e6c1ee3482': { src: '10826da317f8eb4a', shade: [9, 8, 28], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // mid-autumn-4
@@ -113,7 +113,7 @@ export const GREET_BASE: Record<string, GreetBase> = {
   '2c00a76b-a0d2-46ea-865a-e36ae8c3527f': { src: '94b9351b5facfc6d', shade: [69, 8, 4], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // opening-2
   '0317ad63-9a1d-4c17-9754-055cebdb1722': { src: '7bfd587fde0481d1', shade: [69, 10, 6], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // opening-3
   '6c4ee1d5-27c4-4d81-8b9c-223810335c36': { src: 'b0806b72952b5145', shade: [41, 16, 12], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // opening-4
-  'bcde31e4-3081-4f87-b69d-ce8c35974f42': { src: '72b49475e1307c5e', shade: [69, 4, 5], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // opening-5
+  'bcde31e4-3081-4f87-b69d-ce8c35974f42': { src: '72b49475e1307c5e', shade: [50, 3, 4], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // opening-5
   '598e977b-9ffe-4d89-bd45-3f4eb38a94f2': { src: 'b73d422d32bc9602', shade: [69, 3, 3], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // opening-6
   '0e27075f-2468-4fb0-9de8-b2426e257c6c': { src: '130760f0d38b557f', shade: [58, 14, 7], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // prenewyear-1
   '96d50413-b9f4-4312-994e-51dfe9193993': { src: '3be923149f9376f5', shade: [69, 16, 11], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // prenewyear-2
@@ -153,7 +153,7 @@ export const GREET_BASE: Record<string, GreetBase> = {
   'ff4803cf-c6b8-4495-969a-29d0d8983b5e': { src: 'ccbf9ce7729b72d9', shade: [46, 10, 5], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // valentines-3
   '82920dd6-2a7f-4a16-a878-be2e0a330a09': { src: '4f7d78ae2141868d', shade: [39, 1, 1], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // valentines-4
   '2a6d6be0-3f9b-4a9c-a43b-8a7b759a4c7e': { src: '2e958bc7a8d1419e', shade: [30, 20, 9], a: [0.62, 0.72], ink: 'gold', y: 1535 }, // valentines-5
-  '0a8d6c95-9ee2-47a1-a6b6-dfca9cd9438b': { src: '5f450942410edbc7', shade: [69, 28, 21], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // valentines-6
+  '0a8d6c95-9ee2-47a1-a6b6-dfca9cd9438b': { src: '5f450942410edbc7', shade: [51, 19, 15], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // valentines-6
   '530bf5d1-5d3d-4c34-8e0e-f6924a8a094a': { src: 'd8340cd1cb548e8f', shade: [44, 41, 6], a: [0.62, 0.72], ink: 'gold', y: 1535 }, // veterans-day-1
   'e928c9e1-9986-434d-857a-e2447b2992f3': { src: 'c6cc7018ed100445', shade: [62, 9, 6], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // veterans-day-2
   '8ed388f7-11b5-4901-90e8-b14fa24a8eb6': { src: '168543bea7c9221e', shade: [8, 18, 28], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // veterans-day-3
@@ -164,7 +164,7 @@ export const GREET_BASE: Record<string, GreetBase> = {
   'cc1605e0-9945-466a-9258-cb8a71a6e90f': { src: 'b28656d27bde0539', shade: [62, 6, 2], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // wedding-2
   '6683037c-1f66-455f-8f1f-d8208fbac05b': { src: '94c50e8660389e7c', shade: [69, 32, 17], a: [0.62, 0.72], ink: 'gold', y: 1535 }, // wedding-3
   '36378ede-9047-40df-874e-5543c137b12a': { src: '8ecaaa7ddb6ef026', shade: [69, 31, 21], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // wedding-4
-  'e518c99a-a6c9-4b83-8b13-553df18273e9': { src: '75f1145e7b49a66c', shade: [69, 41, 21], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // wedding-5
+  'e518c99a-a6c9-4b83-8b13-553df18273e9': { src: '75f1145e7b49a66c', shade: [58, 34, 17], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // wedding-5
   'c4a10026-f043-4303-bcf3-2d7bb22acba4': { src: '1d408b84aa4c8088', shade: [32, 27, 10], a: [0.62, 0.72], ink: 'gold', y: 1535 }, // wedding-6
   'ade33d42-7575-4cc2-b488-5ae8c1c2bf16': { src: 'c8c4f720523ffa8d', shade: [42, 23, 13], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // winter-solstice-1
   '561587bd-c0c6-48fe-8777-62b8c76d7d94': { src: '27e14fa81dcb4a7e', shade: [45, 14, 16], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // winter-solstice-2
