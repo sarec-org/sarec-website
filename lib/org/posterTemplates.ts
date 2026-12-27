@@ -81,7 +81,7 @@ export type PosterTemplate = {
 export const CAT_COLS = (a = '') => `${a}key, ${a}name, ${a}tier, ${a}sort, ${a}active, ${a}updated_at, ${a}purpose, to_char(${a}festival_date, 'YYYY-MM-DD') AS festival_date`;
 
 export const blobPath = (category: string, code: string, size: 't' | 'l', version: number) => `poster-templates/${category}/${code}_${size}_v${version}.jpg`;
-export const imgUrl = (base: string, id: string, version: number, size: 't' | 'l') => `${base.replace(/\/$/, '')}/api/v1/poster-img/${id}/${version}/${size}.jpg`;
+export const imgUrl = (base: string, id: string, version: number | string, size: 't' | 'l') => `${base.replace(/\/$/, '')}/api/v1/poster-img/${id}/${version}/${size}.jpg`;
 /**
  * 1.7.4 效果图（新版式模板按示例字出的成品样子，出图和缓存在 posterSample.ts）：
  * 地址 /api/v1/poster-img/<id>/<版本>-<SAMPLE_REV>/{st,sl}.jpg。示例字 / 画法改了就把 SAMPLE_REV +1，地址跟着换，旧缓存自动作废。

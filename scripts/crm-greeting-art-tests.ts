@@ -11,7 +11,7 @@ import { planSign, signCandidates, signWidth, shortCompany, cleanAlpha, planPort
 import { planBand, bandTheme, placePortrait, PERSONAL_PIC, planPhotoText, greetFaces, photoLayout, PHOTO, phraseInk, PHRASE_CONTRAST } from '@/lib/org/greetingArt';
 import { TEXT_BOTTOM, TEXT_BOTTOM_DEFAULT } from '@/lib/org/greetingTextBottom';
 import { cleanCutout, trimFurniture } from '@/lib/crm/portrait';
-import { renderGreeting, STYLES } from '@/lib/org/greetings';
+import { greetImgVer, greetPreview, renderGreeting, STYLES } from '@/lib/org/greetings';
 
 const base = { line: null, defaultLine: null, fallbackLine: '祝您节日快乐', logo: null };
 let n = 0;
@@ -335,6 +335,9 @@ const ok = (name: string) => { n++; console.log('✓', name); };
       assert.ok(GREET_BASE[tid], `${tid} 有新底图`);
       for (const adj of [v.personal, v.big]) if (adj) assert.ok((adj.scale ?? 1) >= 0.85 && (adj.cx == null || (adj.cx >= 0 && adj.cx <= 1080)), `${tid} 人像缩放 ≥ 85%、位置在画面里`);
     }
+    // 指令 190-4：有新底图的模板，选图小图 / 大图地址版本带 g（换成新底图样子）；没有的不变
+    assert.equal(greetImgVer({ id, version: 3 }), '3g'); assert.equal(greetImgVer({ id: '00000000-0000-0000-0000-000000000000', version: 3 }), '3');
+    assert.equal(await greetPreview({ id: '00000000-0000-0000-0000-000000000000', version: 3, image_url: 'x', thumb_url: 'x' }, 't'), null);
     ok(`新落款（指令 188/189）：真出图量 ${probed} 段字没被切、在画面里、不重叠、毛笔字和公司名上下居中；${Object.keys(GREET_BASE).length} 张新底图 × 10 种名片 × 3 样式一行 ≤ 1000、公司名不丢、个人/自由职业当没公司、缺字整名楷体、只署名照名片落款（截过的默认落款同没传）；底图对不上不换；人像头顶和下沿`);
   }
   console.log(`\n全部通过 ${n} 项`);
