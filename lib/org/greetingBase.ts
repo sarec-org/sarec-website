@@ -7,16 +7,175 @@
  */
 export type GreetBase = { src: string; shade: [number, number, number]; a: [number, number]; ink: 'gold' | 'dark'; y: number };
 export const GREET_BASE: Record<string, GreetBase> = {
+  'efebfdad-5fe1-457b-82ae-e4ac95110000': { src: '96c549248b6314e3', shade: [69, 35, 21], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // birthday-1
+  'b1817e78-55f4-4ea9-803b-cce0e5d47d88': { src: 'c5975d5b3849eaab', shade: [69, 44, 19], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // birthday-2
+  '13772f99-23e4-40d2-9e0e-dc48fdf83be8': { src: 'da1e2b30e53866b8', shade: [66, 4, 4], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // birthday-3
+  '0a5d0b46-001e-4ecc-8bd2-910a16da81e0': { src: '55d66e9a67fea812', shade: [69, 40, 21], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // birthday-4
+  '8ee60aa7-3bd5-4870-82a0-ec0837293a62': { src: '2d16e872e042a896', shade: [8, 13, 28], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // birthday-5
+  'aa58f4da-5487-48b1-b5a2-ce13bc70ff75': { src: 'f3b428c0012aec32', shade: [50, 45, 15], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // birthday-6
+  '6524ddcf-13d9-4f71-a157-881084b0c655': { src: '1a9b31091f761f3e', shade: [69, 66, 21], a: [0.62, 0.72], ink: 'gold', y: 1535 }, // childrens-day-1
+  'bda8cc05-1fba-4675-b8f4-77e403954ef3': { src: '37541b3b7209e16b', shade: [69, 52, 21], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // childrens-day-2
+  '768f68b0-c449-4261-a747-5bd15b3695e1': { src: 'c84722ca4a29c8f6', shade: [55, 69, 10], a: [0.62, 0.72], ink: 'gold', y: 1535 }, // childrens-day-3
+  'a28db072-61de-456b-b1fe-17a48e2186a4': { src: '4df70b4d362863ff', shade: [69, 38, 21], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // childrens-day-4
+  'f1250a59-0aeb-4cf0-af91-9980342482f5': { src: 'a2af6ca650f74605', shade: [69, 22, 21], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // childrens-day-5
+  '47d2d71c-ad35-44a8-8909-5d5414d13e6d': { src: '2665137134aa77f4', shade: [69, 68, 21], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // childrens-day-6
+  '411676b4-9c78-4671-b3ca-a2a00edcb40f': { src: '12334ec9f5818d91', shade: [34, 9, 2], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // christmas-1
+  '9e8a69fd-a256-4ded-9983-085db90a0528': { src: '75f4e4317d090a5a', shade: [19, 16, 52], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // christmas-2
+  '2ee3b455-5ce8-4b18-acdd-861acb60e139': { src: 'f2c89ec34fc4ff49', shade: [53, 7, 2], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // christmas-3
+  'ddcc1d84-6e21-4d55-b256-64e57b9cb774': { src: '889410c2d0e08f43', shade: [9, 13, 29], a: [0.62, 0.72], ink: 'gold', y: 1535 }, // christmas-4
+  '1afc269a-950f-431c-bf5e-54e85d1aab2c': { src: '629d78848312783e', shade: [8, 28, 28], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // christmas-5
+  '5f7d02df-5fa1-408d-b04e-478d3cfcde7b': { src: 'e5656ee1addca9d6', shade: [56, 6, 3], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // christmas-6
+  'a7c8fb98-09ec-447b-9e8f-066928deb8fe': { src: '4871ae350c7f1cd9', shade: [42, 28, 12], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // double-ninth-1
+  '5d49de7f-e40e-432a-ac0f-8b625bf792a7': { src: 'f574c09acff42221', shade: [69, 44, 19], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // double-ninth-2
+  '15bbb76b-e401-44a8-b05b-b994d3654fff': { src: 'c3888e40029c65cb', shade: [69, 12, 5], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // double-ninth-3
+  '32095502-bfb8-4652-a5da-704bef200ad6': { src: 'b09adb2a1551bffe', shade: [69, 19, 11], a: [0.62, 0.72], ink: 'gold', y: 1535 }, // double-ninth-4
+  '6f058a36-7806-4e69-9c5f-a014d8966f0a': { src: '7cca1a346597a79d', shade: [28, 14, 7], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // double-ninth-5
+  '76067355-7663-4c87-84e4-61beceee80f2': { src: '01d443a83624563d', shade: [57, 23, 13], a: [0.62, 0.72], ink: 'gold', y: 1535 }, // double-ninth-6
+  '4dbe9526-1545-42a5-bfed-a3cf4bb9c315': { src: '097972c38973cf34', shade: [41, 38, 9], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // dragon-boat-1
+  'ec913305-4004-4d96-b918-2fa3eae2ed8a': { src: '6dc7bc469bdec0a0', shade: [38, 43, 13], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // dragon-boat-2
+  'e97305cc-7ad3-4196-8987-63ee18ec20ce': { src: '8b185f41add6d07c', shade: [28, 43, 12], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // dragon-boat-3
+  'e34119c3-f7fe-46d3-9169-9c697b81154c': { src: '8a8cc16da67a83bd', shade: [63, 7, 4], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // dragon-boat-4
+  '40a4ae26-d929-407c-9d75-52390d8015cb': { src: '2cae99efd4575e57', shade: [8, 16, 28], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // dragon-boat-5
+  '52117346-9fa4-4fed-84b9-6a1ab386aea9': { src: 'e8bdc0f34b76204e', shade: [41, 57, 17], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // dragon-boat-6
+  '2a012287-ebf9-48d1-be91-0e217c122c2a': { src: '49d172a6ccf8820c', shade: [69, 66, 19], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // easter-1
+  'b533ec0a-04e5-43da-8d77-67982de9f86d': { src: 'a9451cf3c3f11919', shade: [69, 69, 15], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // easter-2
+  '8d5c7341-17f8-4361-a29f-d4904c69b496': { src: 'a0910c26aabedf2b', shade: [69, 41, 21], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // easter-3
+  'd5acc36b-ec6f-42a9-a7a0-5b8f24e79007': { src: '102ad814cc722db4', shade: [8, 14, 28], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // easter-4
+  'd635a8c5-8d74-4eae-9e63-5efd6541c9f6': { src: '4a58c72c485949bf', shade: [69, 43, 21], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // easter-5
+  '7dab32b5-6d29-4640-928b-3aef45dd79b3': { src: '18f7bb42e6a77f36', shade: [69, 52, 21], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // easter-6
+  'baa8ef77-22f2-40d3-9eba-cf5a3d1319a4': { src: '0ec4888b05a2ab5a', shade: [29, 19, 9], a: [0.62, 0.72], ink: 'gold', y: 1535 }, // fathers-day-1
+  'b3a0ddfb-424c-4cd5-9ca0-e9999a3363b6': { src: '28a7ecbaf655d628', shade: [28, 14, 8], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // fathers-day-2
+  'a233385b-35c8-457a-a425-71d7606442ba': { src: '065dc74a9c22f990', shade: [61, 42, 15], a: [0.62, 0.72], ink: 'gold', y: 1535 }, // fathers-day-3
+  'b30afaea-1b90-4b23-a22a-b2328d693304': { src: '01fe53b8742e20c9', shade: [8, 11, 28], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // fathers-day-4
+  'dfcbab4a-eb43-44e2-9542-6a109a1aa7a1': { src: 'de000acbe79789b3', shade: [61, 6, 5], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // fathers-day-5
+  '30c8d136-a14e-45da-9b7f-21e1e1b46b8d': { src: 'beb92e2ae457f842', shade: [47, 54, 11], a: [0.62, 0.72], ink: 'gold', y: 1535 }, // fathers-day-6
+  '90d1e513-19ff-4364-b61a-b36577ea7bbb': { src: 'd46bb7554189ea20', shade: [54, 15, 7], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // halloween-1
+  'b8289c1c-f49b-462d-9e35-fe8bcb6f2f55': { src: '82b99ff1cb33e813', shade: [52, 16, 23], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // halloween-2
+  'f385ac77-463b-4e77-b18b-7bd0e7e6175a': { src: 'd63245df6622c85c', shade: [51, 25, 15], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // halloween-3
+  'ca520962-662f-408b-84b7-4f7b6e611fa4': { src: '7dbabf4aa9b203c1', shade: [69, 26, 4], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // halloween-4
+  '5c9cb517-0c41-45f2-86de-35236e6dc4e2': { src: '2568d39bb40a7d5e', shade: [28, 3, 6], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // halloween-5
+  '89e3c8ca-0f81-4500-844f-0cdb92c67702': { src: 'd2a1398a5d8628e5', shade: [56, 23, 17], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // halloween-6
+  '82b59914-bf4f-48f3-8878-2fe52aeb9a76': { src: 'f7d7b21bb0c2e322', shade: [34, 13, 2], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // housewarming-1
+  'ae4d3727-97fd-43c3-adc7-aec349e942e1': { src: '27402ad1e175879d', shade: [60, 2, 2], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // housewarming-2
+  'ad89e509-b81d-4e23-887e-12bd2b590b07': { src: 'd3f11fbe2a930cf9', shade: [55, 62, 16], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // housewarming-3
+  'cce434bc-ea2f-4798-9b13-1e84a4c9f2f9': { src: 'c3ec94a627ae6c74', shade: [64, 47, 14], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // housewarming-4
+  '96d9aca2-219e-4445-8300-1b039dda0f0a': { src: '06c1daaeb64ac166', shade: [32, 20, 9], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // housewarming-5
+  '1ea770cd-c640-4ea3-ad1e-37ab09d7823c': { src: 'cfc1b9982379884b', shade: [69, 28, 21], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // housewarming-6
+  '939986c8-68c9-438f-824f-d2de1129619c': { src: '220e6dbac165b9bc', shade: [28, 10, 6], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // july4-1
+  '3be50871-db67-41af-a200-00a35ff30dff': { src: 'a29baa3edfbfbdb1', shade: [42, 9, 8], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // july4-2
+  '3fa1538f-dc2f-4d8a-99f4-bcbbf917c770': { src: '06309e3323c46d74', shade: [34, 10, 11], a: [0.62, 0.72], ink: 'gold', y: 1535 }, // july4-3
+  'b199e6a7-2b4e-42af-998b-98e4844089a0': { src: '5a174f6a0f48849d', shade: [28, 2, 1], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // july4-4
+  '5008f192-2b78-4f4d-970b-38d69120f28c': { src: '158ef7e13d1569e3', shade: [69, 28, 17], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // july4-5
+  '9bd22bec-d6ab-4dc2-bfce-cf29e33fa8f3': { src: 'c0cdcb05c4d6f2d0', shade: [69, 34, 5], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // july4-6
+  '3083f210-7a47-4f74-8c15-6fec310fd2df': { src: '3434afa11d0c985a', shade: [31, 16, 9], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // labor-day-1
+  '34a44a14-c929-446b-99ad-cd66d7f4c3c6': { src: '7ed0fbbbdbabf9d4', shade: [53, 60, 6], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // labor-day-2
+  'b555f02c-34d6-4f1f-89ae-eeab4a09bb0d': { src: '7f380ecb6ee56500', shade: [69, 35, 5], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // labor-day-3
+  '0ec4d03f-a2b2-4096-a829-6692942a5deb': { src: 'f1fc4b317cebf4b2', shade: [21, 8, 28], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // labor-day-4
+  'de00be92-00d1-48f5-8f8e-703329017756': { src: 'bac508e23bbb309c', shade: [69, 50, 21], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // labor-day-5
+  'fc7542f9-94e0-434f-9309-7b17d8e334bf': { src: '41c4c8c171d96e9d', shade: [29, 41, 11], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // labor-day-6
+  '70b1cb87-16bd-48b0-b81b-d8665b558ab5': { src: 'd8f234f98c0ac521', shade: [34, 13, 9], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // lantern-1
+  'efdb980d-31f5-408d-a73e-cab2975e660e': { src: 'b50b58b6289f2695', shade: [9, 17, 30], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // lantern-2
+  '00866e3b-d1e8-4952-8a46-a83a9628979c': { src: '2559dd48bf04225d', shade: [69, 3, 4], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // lantern-3
+  '9e56bf1a-5c73-459a-9db2-b8f101fd965e': { src: '3f66cd845e37c7c4', shade: [16, 8, 28], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // lantern-4
+  '4100bb70-a214-4eb4-b940-4647393c0e94': { src: 'eef8578f0671a3be', shade: [45, 13, 14], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // lantern-5
+  '6be71345-e20e-4127-bf20-7f0f3c3c79b2': { src: 'd321f87f45bed2dc', shade: [20, 8, 28], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // lantern-6
+  '0ba383a9-cc12-4df9-96c4-d1bc212e937e': { src: 'd25aba83abe17c04', shade: [51, 13, 4], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // memorial-day-1
+  '1fbd8bf7-36c3-490a-a175-c7fb80b9a257': { src: '99a70948722b4644', shade: [28, 7, 7], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // memorial-day-2
+  '0011b56e-81bd-4beb-b94f-df94813d88dc': { src: 'f77d2122a8760036', shade: [8, 28, 12], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // memorial-day-3
+  '59721af8-958c-4788-9ad3-5e8a04e3c9e0': { src: '556611738238adce', shade: [59, 10, 7], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // memorial-day-4
+  '5e972586-ff6d-48ce-8765-ff803985a0a5': { src: 'be877be11c6ad75e', shade: [53, 12, 6], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // memorial-day-5
+  '814b1029-891d-4ad9-b0d4-35f01dbbbcae': { src: '7e3ecb3f8caf3898', shade: [27, 37, 10], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // memorial-day-6
+  '21411fca-2741-46ce-8c27-8e2a4a309223': { src: 'd736be2bbee3a7c0', shade: [28, 17, 8], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // mid-autumn-1
+  '78fd788f-5eb5-472a-adc7-1133bb3ff24d': { src: '63089d18e9844008', shade: [34, 21, 10], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // mid-autumn-2
+  'f170a0c9-0b7d-47a4-8f9f-112e68c3c4ca': { src: 'b1799f60001ae8e9', shade: [69, 7, 4], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // mid-autumn-3
+  '05d8b1fa-3537-4c32-960c-19e6c1ee3482': { src: '10826da317f8eb4a', shade: [9, 8, 28], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // mid-autumn-4
+  'b879fa1b-d418-4529-9898-51f67e113fb7': { src: '68b87c5633e9959e', shade: [8, 28, 9], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // mid-autumn-5
+  '3c68fba6-1b68-43e1-ad1b-a62489b906c6': { src: '9c038efedf096c7a', shade: [52, 20, 14], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // mid-autumn-6
+  '5391d681-4045-401d-9f1f-fc1f80f716b1': { src: 'd9ef9060ac25a997', shade: [59, 45, 8], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // morning-1
+  '33a0ac2b-3d75-4453-93e0-3ff120b8a021': { src: 'bf43d786d4825272', shade: [60, 49, 17], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // morning-2
+  '96917905-e683-4eea-b98f-5d3e2f9b1def': { src: '9d02beb59b999b97', shade: [37, 52, 15], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // morning-3
+  '1a8a383c-a502-42d9-b68c-8298237b46e2': { src: 'e35f4f8a84986865', shade: [38, 22, 5], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // morning-4
+  'e93882e5-08c9-4bf5-afeb-8b6fe14a9490': { src: '2ad897e49fee1682', shade: [66, 59, 20], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // morning-5
+  'c71b522d-8712-48e9-9fb7-54d79176f595': { src: '4081e2c17321d829', shade: [68, 51, 16], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // morning-6
+  'b032fcc2-ff04-4098-b27f-2cff55c8c682': { src: '1f2b0c74e7fe4ec8', shade: [69, 27, 21], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // mothers-day-1
+  'ba4ce5bd-0693-49a6-bcd1-d8b5ae0dfc54': { src: '65ee9b3a61a812dd', shade: [69, 45, 21], a: [0.62, 0.72], ink: 'gold', y: 1535 }, // mothers-day-2
+  'fde6fcd8-2b57-43fd-8e77-22c4a41003a3': { src: '2c3876172de77bdf', shade: [54, 2, 1], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // mothers-day-3
+  '7b079197-c95e-4256-b600-1d79f9cee818': { src: '56112f4989d914fb', shade: [51, 25, 8], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // mothers-day-4
+  'd941f2bb-9a33-4aa3-b0ab-47a836d5aa9e': { src: '13f6a6951e235d7b', shade: [8, 11, 28], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // mothers-day-5
+  'e069fc4b-6ab0-4eb2-bf06-680a2d8e3567': { src: '9d3f48b647006004', shade: [56, 56, 13], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // mothers-day-6
   '73a9135e-4682-4597-9a0b-41da40e10a68': { src: '9ebaf75a56f39832', shade: [8, 12, 28], a: [0.62, 0.72], ink: 'gold', y: 1535 }, // newyear-1
   '54e2398f-0761-49d1-a1ba-d23ec1cf2367': { src: '726f92019bf82d85', shade: [46, 26, 10], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // newyear-2
   'e0e59215-83f4-4a4a-a783-6852369592dc': { src: '9b0bc4ad9acfcd21', shade: [70, 0, 6], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // newyear-3
   'c103f367-2d8f-4056-ac02-ce22be82db0c': { src: 'c1a176d9ca9be969', shade: [6, 12, 30], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // newyear-4
   'acacf402-a52b-418a-a76e-a53b33aeb930': { src: 'fe82b08e2a6d2219', shade: [50, 25, 15], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // newyear-5
   'd8268d43-2c2e-45d8-9554-9bf42c814c75': { src: '41638497b7d0ab4f', shade: [29, 17, 9], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // newyear-6
+  '9b093496-554b-4400-b503-4cd33c9a644a': { src: '6bfd42b966e633b5', shade: [69, 9, 7], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // opening-1
+  '2c00a76b-a0d2-46ea-865a-e36ae8c3527f': { src: '94b9351b5facfc6d', shade: [69, 8, 4], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // opening-2
+  '0317ad63-9a1d-4c17-9754-055cebdb1722': { src: '7bfd587fde0481d1', shade: [69, 10, 6], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // opening-3
+  '6c4ee1d5-27c4-4d81-8b9c-223810335c36': { src: 'b0806b72952b5145', shade: [41, 16, 12], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // opening-4
+  'bcde31e4-3081-4f87-b69d-ce8c35974f42': { src: '72b49475e1307c5e', shade: [69, 4, 5], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // opening-5
+  '598e977b-9ffe-4d89-bd45-3f4eb38a94f2': { src: 'b73d422d32bc9602', shade: [69, 3, 3], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // opening-6
+  '0e27075f-2468-4fb0-9de8-b2426e257c6c': { src: '130760f0d38b557f', shade: [58, 14, 7], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // prenewyear-1
+  '96d50413-b9f4-4312-994e-51dfe9193993': { src: '3be923149f9376f5', shade: [69, 16, 11], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // prenewyear-2
+  '70cd6909-7a94-431f-92f6-6e4f34f9ff5d': { src: '18a64314a295c10f', shade: [64, 21, 17], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // prenewyear-3
+  'ca01ea07-f37d-4798-b509-4adaac0a8d49': { src: 'e2de8b76d7ae52e1', shade: [36, 10, 1], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // prenewyear-4
+  '2b9dbdd6-074e-43e3-8e28-0667c7ee7d71': { src: '859e89a441f8aca2', shade: [69, 19, 7], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // prenewyear-5
+  '5411dfed-47e7-457e-b3fa-21930663b997': { src: 'b79950b38d11a11b', shade: [69, 21, 18], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // prenewyear-6
+  '038ed512-13c7-4599-8b55-4ec1e7bf6c64': { src: '29e8c7a5d184f580', shade: [10, 16, 34], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // qixi-1
+  '5a5366b3-535f-4511-95d0-7034434cd250': { src: 'cf18f0e226674159', shade: [11, 16, 37], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // qixi-2
+  '66cb46ee-c964-4c0c-8343-faec9aa7621d': { src: 'fc27f5b69c591cf8', shade: [39, 1, 2], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // qixi-3
+  '6b8044c8-6f73-4941-b4f0-4c9af7e5ba4f': { src: 'e493333df17fec21', shade: [49, 29, 15], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // qixi-4
+  '801f0de5-e29a-4e12-83e3-4673547e32ed': { src: 'a19ea337563e4dd5', shade: [44, 16, 54], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // qixi-5
+  '099dd71b-9a44-40d7-9fc8-003ad71fe610': { src: 'a26b04db83145d92', shade: [28, 13, 8], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // qixi-6
   'e1522515-df73-4f74-b0f2-3d5157a3c881': { src: '68adce076b414bed', shade: [55, 2, 1], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // springfest-1
   '15f2b4c8-4375-4de4-b44e-78ea7f039ac5': { src: '8d8d27ac20c9adff', shade: [45, 3, 1], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // springfest-2
   'c8f8a3dc-7614-4e1a-9be8-92081a0719f9': { src: '86af251f23c57fa4', shade: [52, 16, 18], a: [0.72, 0.8], ink: 'gold', y: 1497 }, // springfest-3
   '03d6b9eb-13df-4df2-b521-c3661a390144': { src: '2753501ac15c04e3', shade: [28, 12, 8], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // springfest-4
   '6cf5ab02-f97e-4101-a9f5-85f617e005de': { src: '8f67dc6a15686137', shade: [59, 16, 15], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // springfest-5
   '7a274d78-9237-4abe-8e9c-bf61c1351ffb': { src: '69afc6ab49613a1c', shade: [55, 4, 3], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // springfest-6
+  'ecf28c28-510c-43a0-af95-c2c960004b5e': { src: '0ea793f6f318ed54', shade: [16, 37, 3], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // st-patricks-1
+  '8dd1b716-0204-407a-bf88-b5af45c4fb0b': { src: 'a71412a3b3556c09', shade: [44, 46, 12], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // st-patricks-2
+  '20427502-28b8-421b-9045-bfeda9703a4e': { src: '73c798cefa2a29ad', shade: [37, 42, 13], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // st-patricks-3
+  'a2081998-0c7e-4735-9768-8d0b26e9ec40': { src: '84fcf3c5e72ebf9a', shade: [3, 11, 28], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // st-patricks-4
+  '7b1b6eb1-3bc3-4949-83c6-cc2dc39de8a9': { src: '6b27363b086c0d56', shade: [33, 46, 14], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // st-patricks-5
+  'e02ee7eb-92b3-44b7-97c1-1d8829c81f9b': { src: '154d78bb5c83c419', shade: [25, 44, 5], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // st-patricks-6
+  '747371e2-74ce-45e6-be04-45d6691807ea': { src: '525093f4e7c0b790', shade: [69, 32, 11], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // thanks-1
+  '52e68ce1-94db-4cd3-95de-1acdf2f6894e': { src: 'bb904cc40a226dbd', shade: [36, 25, 11], a: [0.62, 0.72], ink: 'gold', y: 1535 }, // thanks-2
+  'bc44100e-bf45-4b31-91c5-3724d925d0d2': { src: '2e691ffe4a3abe11', shade: [46, 1, 1], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // thanks-3
+  '55a7be5e-3e6a-4b15-a3f6-ee85b549c0c3': { src: 'fbbe7afe52aa768e', shade: [54, 35, 16], a: [0.62, 0.72], ink: 'gold', y: 1535 }, // thanks-4
+  '14e6ba6d-e934-421c-b083-15cd1925ed8e': { src: '6964cb8851478039', shade: [53, 40, 16], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // thanks-5
+  '39a61f23-1656-410b-b1cd-74486577054a': { src: '52bd553a5d7efe58', shade: [69, 37, 5], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // thanks-6
+  'ac6a011e-5a9a-4af0-982f-31d522c09313': { src: 'f4d61faf1e03ec84', shade: [52, 18, 4], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // thanksgiving-1
+  '9b742be7-cf5b-45a8-a52c-c5f55cfbb0b8': { src: 'a0c949a909ecd9f3', shade: [53, 1, 1], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // thanksgiving-2
+  '7a96d4e7-0d0f-4db7-847a-692abdced1c3': { src: '8d7b35b922ec039a', shade: [9, 11, 29], a: [0.62, 0.72], ink: 'gold', y: 1535 }, // thanksgiving-3
+  '676098da-24af-40bf-98cf-aa4cec3cd1b6': { src: '7bf15b2f4ca3d59d', shade: [33, 3, 3], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // valentines-1
+  '5b60c9b1-d2a9-413b-9090-d9f2059aab84': { src: '05d9c557c23ecdba', shade: [69, 27, 21], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // valentines-2
+  'ff4803cf-c6b8-4495-969a-29d0d8983b5e': { src: 'ccbf9ce7729b72d9', shade: [46, 10, 5], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // valentines-3
+  '82920dd6-2a7f-4a16-a878-be2e0a330a09': { src: '4f7d78ae2141868d', shade: [39, 1, 1], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // valentines-4
+  '2a6d6be0-3f9b-4a9c-a43b-8a7b759a4c7e': { src: '2e958bc7a8d1419e', shade: [30, 20, 9], a: [0.62, 0.72], ink: 'gold', y: 1535 }, // valentines-5
+  '0a8d6c95-9ee2-47a1-a6b6-dfca9cd9438b': { src: '5f450942410edbc7', shade: [69, 28, 21], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // valentines-6
+  '530bf5d1-5d3d-4c34-8e0e-f6924a8a094a': { src: 'd8340cd1cb548e8f', shade: [44, 41, 6], a: [0.62, 0.72], ink: 'gold', y: 1535 }, // veterans-day-1
+  'e928c9e1-9986-434d-857a-e2447b2992f3': { src: 'c6cc7018ed100445', shade: [62, 9, 6], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // veterans-day-2
+  '8ed388f7-11b5-4901-90e8-b14fa24a8eb6': { src: '168543bea7c9221e', shade: [8, 18, 28], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // veterans-day-3
+  '485f279b-6579-4dc6-83f5-1add10a58530': { src: '8e2ed4e126e55563', shade: [69, 12, 5], a: [0.62, 0.72], ink: 'gold', y: 1535 }, // veterans-day-4
+  '6fa872e3-a427-41bc-9490-174873243358': { src: '463c47d7f5f37f51', shade: [28, 15, 8], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // veterans-day-5
+  'cf85c419-a322-4d08-a654-507f94504468': { src: 'f9b67b2bbd0f1108', shade: [12, 8, 28], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // veterans-day-6
+  'b8126e72-989e-4164-a94b-e9ec62edfdfc': { src: 'c26d4790e5b31bc1', shade: [58, 52, 16], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // wedding-1
+  'cc1605e0-9945-466a-9258-cb8a71a6e90f': { src: 'b28656d27bde0539', shade: [62, 6, 2], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // wedding-2
+  '6683037c-1f66-455f-8f1f-d8208fbac05b': { src: '94c50e8660389e7c', shade: [69, 32, 17], a: [0.62, 0.72], ink: 'gold', y: 1535 }, // wedding-3
+  '36378ede-9047-40df-874e-5543c137b12a': { src: '8ecaaa7ddb6ef026', shade: [69, 31, 21], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // wedding-4
+  'e518c99a-a6c9-4b83-8b13-553df18273e9': { src: '75f1145e7b49a66c', shade: [69, 41, 21], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // wedding-5
+  'c4a10026-f043-4303-bcf3-2d7bb22acba4': { src: '1d408b84aa4c8088', shade: [32, 27, 10], a: [0.62, 0.72], ink: 'gold', y: 1535 }, // wedding-6
+  'ade33d42-7575-4cc2-b488-5ae8c1c2bf16': { src: 'c8c4f720523ffa8d', shade: [42, 23, 13], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // winter-solstice-1
+  '561587bd-c0c6-48fe-8777-62b8c76d7d94': { src: '27e14fa81dcb4a7e', shade: [45, 14, 16], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // winter-solstice-2
+  'da46537c-b60a-4f16-9040-62d2c9814ceb': { src: '6a58180557a78d6c', shade: [60, 1, 1], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // winter-solstice-3
+  '1b4f9f0e-941d-43dc-9290-3908a681c39e': { src: '37e435b71337f9f2', shade: [28, 15, 8], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // winter-solstice-4
+  'd322cc3b-79c4-4519-ba3f-9ab9f457ccdd': { src: 'b610601d49c6980b', shade: [54, 16, 33], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // winter-solstice-5
+  'aad856eb-ad1b-4328-b90f-a654d801424b': { src: 'f040de0667d927e9', shade: [40, 15, 5], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // winter-solstice-6
+  '3783f682-f136-4afa-baab-ce420bdadd83': { src: '632b585bc41039d4', shade: [69, 40, 21], a: [0.62, 0.72], ink: 'gold', y: 1535 }, // womens-day-1
+  '9e580743-dff1-4d6f-b15c-ada2756c87b5': { src: '6d88ad417f9503b8', shade: [69, 29, 21], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // womens-day-2
+  '188ae9e3-4d52-44bc-bcbc-10ebc3912329': { src: '7c709b0ab2cd38d6', shade: [69, 24, 21], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // womens-day-3
+  'c8520623-6398-479c-bfbf-95eb355dd3ce': { src: '89673ac389b21bcf', shade: [54, 1, 3], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // womens-day-4
+  'ab5d79ea-70b2-4089-9a56-04c2ee57a375': { src: '2d5dcf9998460c10', shade: [45, 27, 13], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // womens-day-5
+  '60956ff3-a502-4b1c-bab8-872346d390b5': { src: '91657bff1e161ad9', shade: [69, 42, 21], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // womens-day-6
 };
