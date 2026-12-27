@@ -12,7 +12,7 @@ export const GREET_BASE: Record<string, GreetBase> = {
   'e0e59215-83f4-4a4a-a783-6852369592dc': { src: '9b0bc4ad9acfcd21', shade: [70, 0, 6], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // newyear-3
   'c103f367-2d8f-4056-ac02-ce22be82db0c': { src: 'c1a176d9ca9be969', shade: [6, 12, 30], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // newyear-4
   'acacf402-a52b-418a-a76e-a53b33aeb930': { src: 'fe82b08e2a6d2219', shade: [50, 25, 15], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // newyear-5
-  'd8268d43-2c2e-45d8-9554-9bf42c814c75': { src: '41638497b7d0ab4f', shade: [37, 21, 11], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // newyear-6
+  'd8268d43-2c2e-45d8-9554-9bf42c814c75': { src: '41638497b7d0ab4f', shade: [29, 17, 9], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // newyear-6
   'e1522515-df73-4f74-b0f2-3d5157a3c881': { src: '68adce076b414bed', shade: [69, 3, 2], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // springfest-1
   '15f2b4c8-4375-4de4-b44e-78ea7f039ac5': { src: '8d8d27ac20c9adff', shade: [45, 3, 1], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // springfest-2
   'c8f8a3dc-7614-4e1a-9be8-92081a0719f9': { src: '86af251f23c57fa4', shade: [69, 21, 24], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // springfest-3

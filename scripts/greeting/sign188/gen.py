@@ -28,10 +28,14 @@ def band(a,sh,a1,a2,y):
 def one(tid):
   raw=open(f'{S}/../s169/tpl/{tid}.jpg','rb').read()
   out=f'{REPO}/lib/org/greetbase/{tid}.jpg'
-  deplaque.run(tid,f'{S}/clean/{tid}.jpg')
+  o=OVR.get(tid,{})
+  cv=o.get('cover')
+  if cv:
+    a0=np.asarray(Image.open(f'{S}/../s169/tpl/{tid}.jpg').convert('RGB'),np.float32)
+    cv=dict(cv,shade=o.get('shade') or shade_of(a0))
+  deplaque.run(tid,f'{S}/clean/{tid}.jpg',cover=cv)
   Image.open(f'{S}/clean/{tid}.jpg').save(out,quality=90,optimize=True,progressive=True)
   a=np.asarray(Image.open(out).convert('RGB'),np.float32)
-  o=OVR.get(tid,{})
   sh=o.get('shade') or shade_of(a); y=o.get('y') or (1535 if tid in CENTER else 1497)
   ink='gold'
   for a1,a2 in ((.62,.72),(.72,.8),(.8,.86)):

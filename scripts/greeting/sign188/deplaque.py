@@ -11,7 +11,7 @@ def gblur(a,s):
     mx=max(a.max(),1e-6); im=Image.fromarray(np.clip(a/mx*255,0,255).astype(np.uint8),'L').filter(ImageFilter.GaussianBlur(s))
     return np.asarray(im,np.float32)/255*mx
   im=Image.fromarray(np.clip(a,0,255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(s)); return np.asarray(im,np.float32)
-def run(tid,out,fx=0):
+def run(tid,out,fx=0,cover=None):
   x0,x1,y0,y1=P[tid]
   im=np.asarray(Image.open(f'{TPL}/{tid}.jpg').convert('RGB'),np.float32)
   H,W=im.shape[:2]
@@ -29,6 +29,12 @@ def run(tid,out,fx=0):
   o=im*(1-m[...,None])+full*m[...,None]
   bl=gblur(o,5); g=np.zeros((H,W),np.float32); g[a-10:b+10]=1; g=(gblur(g,18)*.75)[...,None]
   o=o*(1-g)+bl*g
+  if cover:  # 指令 189-4：补的地方虚化加重 + 从下边缘往上压一层更实的同色渐变（盖住竖边、倒影）
+    bs=cover.get('blur',14); bl2=gblur(o,bs); g2=np.zeros((H,W),np.float32); g2[a-30:]=1; g2=gblur(g2,24)[...,None]
+    o=o*(1-g2)+bl2*g2
+    y0c=cover.get('from',a-40); al=cover.get('alpha',.8); ys=np.arange(H,dtype=np.float32)
+    t=np.clip((ys-y0c)/max(1,(b+20)-y0c),0,1); t=t*t*(3-2*t); t=(t*al)[:,None,None]
+    o=o*(1-t)+np.array(cover['shade'],np.float32)*t
   Image.fromarray(np.clip(o+.5,0,255).astype(np.uint8)).save(out,quality=95)
 if __name__=='__main__':
   for tid in sys.argv[1:]: run(tid,f'{S}/clean/{tid}.jpg'); print('ok',tid)

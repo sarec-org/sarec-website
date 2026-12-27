@@ -5,8 +5,10 @@
  * - 底部压暗：y1300 到底部渐变，颜色取这张图下部自己的深色（shade），浓度逐张定（a）。
  * - 落款一行居中，中心 y1497（主体靠下的图 1535）：公司名楷体（霞鹜文楷）58、字距 7；姓名毛笔字（马善政）86、「敬贺」78、字距 4；
  *   淡金渐变字加柔和投影，两边各一条 96 宽、往外渐隐的细线。毛笔字体缺字（繁体、英文）的名字整个用楷体，不混两种字体。
- * - 放不下：细线缩到 44 → 字距收到 1 → 整体缩小（总宽 ≤ 1000，公司名最小 34）→ 去公司后缀（指令 178 的规则）→ 再缩。
- *   公司名不丢、不换行、不截字；公司版不会只剩「敬贺」。「个人」「自由职业」当没填公司。
+ * - 放不下（指令 189-2）：细线缩到 44 → 字距收到 1 → 整体缩小（公司名最小 34）→ 去公司后缀（指令 178 的规则）
+ *   → 公司名、姓名各自缩到 24 → 还放不下：公司版只写公司、个人版只写姓名。一行、不换行，任何情况不切断字。
+ *   「个人」「自由职业」当没填公司。
+ * - 上下对齐（指令 189-1）：毛笔字（马善政）的字身比楷体高一截（约 0.15 个字号），往下挪 0.168 个字号，和公司名视觉居中。
  * - 纯祝福：没有落款（只有新底图和压暗）。
  * - 个人版 / 大照片版：人像放大到样张大小（脸宽 210 / 280），左右位置沿用量好的（greetingPortraitPos / Fix），
  *   头顶在祝福语下面至少 95、不高于 y700；y1325 到 y1430 渐隐融进前景。底图中间是手、人的（CENTER_SUBJECT）照旧不放人像。
@@ -31,7 +33,7 @@ const W = LARGE.w;
 const H = LARGE.h;
 export const SIGN2 = {
   co: 58, coSpacing: 7, name: 86, jh: 78, nameSpacing: 4, namePad: 6, gap: 26, line: 96, lineShort: 44,
-  lineAt: 980, maxW: 1000, coMin: 34, step: 0.02, floor: 0.3
+  lineAt: 980, maxW: 1000, coMin: 34, minPx: 24, step: 0.02, brushDy: 0.168
 } as const;
 export const PIC2 = { faceW: 210, photoFaceW: 280, topMin: 700, headGap: 95, fadeFrom: 1325, fadeTo: 1430, cx: 540 } as const;
 const GOLD = 'linear-gradient(180deg,#fff7d8 8%,#f7dc94 48%,#dca24a 92%)';
@@ -114,6 +116,8 @@ export function signParts(o: SignInput2, F: Pick<Fonts2, 'mQ'>, shortCo = false)
 }
 
 const sizeOf = (p: Part) => (p.kind === 'co' ? SIGN2.co : p.kind === 'jh' ? SIGN2.jh : SIGN2.name);
+/** 第 k 档的字号：按比例缩，但缩到 24 就停（k 只在 ≥ 34 的那段之后才会让它触底） */
+export const pxOf = (p: Part, k: number, clamp: boolean) => Math.round((clamp ? Math.max(SIGN2.minPx, sizeOf(p) * k) : sizeOf(p) * k) * 10) / 10;
 const spacingOf = (p: Part) => (p.kind === 'co' ? SIGN2.coSpacing : SIGN2.nameSpacing);
 function textW(F: Fonts2, p: Part, size: number, spacing: number) {
   const m = p.brush ? F.mQ : F.mKai;
@@ -124,44 +128,52 @@ function textW(F: Fonts2, p: Part, size: number, spacing: number) {
   }
   return w + (p.kind === 'co' ? 0 : SIGN2.namePad);
 }
-export type SignPlan = { parts: Part[]; k: number; spacing: number | null; line: number; width: number; short: boolean; needShort: boolean };
-export function lineWidth(F: Fonts2, parts: Part[], k: number, spacing: number | null, line: number) {
-  return parts.reduce((w, p) => w + textW(F, p, sizeOf(p) * k, spacing ?? spacingOf(p)) + SIGN2.gap, 0) + 2 * line + SIGN2.gap;
+export type SignPlan = {
+  parts: Part[]; k: number; clamp: boolean; spacing: number | null; line: number; width: number; short: boolean; dropped: boolean; needShort: boolean;
+};
+export function lineWidth(F: Fonts2, parts: Part[], k: number, spacing: number | null, line: number, clamp = false) {
+  return parts.reduce((w, p) => w + textW(F, p, pxOf(p, k, clamp), spacing ?? spacingOf(p)) + SIGN2.gap, 0) + 2 * line + SIGN2.gap;
 }
-function fit(F: Fonts2, parts: Part[], kMin: number): Omit<SignPlan, 'short' | 'needShort'> | null {
+type Fit = Pick<SignPlan, 'parts' | 'k' | 'clamp' | 'spacing' | 'line' | 'width'>;
+function fit(F: Fonts2, parts: Part[], kMin: number, clamp = false): Fit | null {
   let line: number = SIGN2.line;
   let spacing: number | null = null;
   if (lineWidth(F, parts, 1, spacing, line) > SIGN2.lineAt) line = SIGN2.lineShort;
   if (lineWidth(F, parts, 1, spacing, line) > SIGN2.maxW) spacing = 1;
   for (let k = 1; k >= kMin - 1e-9; k = Math.round((k - SIGN2.step) * 100) / 100) {
-    const w = lineWidth(F, parts, k, spacing, line);
-    if (w <= SIGN2.maxW) return { parts, k, spacing, line, width: w };
+    const w = lineWidth(F, parts, k, spacing, line, clamp);
+    if (w <= SIGN2.maxW) return { parts, k, clamp, spacing, line, width: w };
   }
   return null;
 }
-/** 定落款：全称 → 缩（公司名 ≥ 34）→ 去后缀 → 再缩（不设 34 下限，最小 0.3 倍） */
+/** 定落款（指令 189-2）：全称 → 缩（公司名 ≥ 34）→ 去后缀 → 各自缩到 24 → 公司版只留公司 / 个人版只留姓名 */
 export function planSign2(F: Fonts2, o: SignInput2): SignPlan {
   const full = signParts(o, F);
-  if (!full.length) return { parts: [], k: 1, spacing: null, line: SIGN2.line, width: 0, short: false, needShort: false };
+  const none = { k: 1, clamp: false, spacing: null, line: SIGN2.line, width: 0, short: false, dropped: false, needShort: false };
+  if (!full.length) return { parts: [], ...none };
   const hasCo = full.some((p) => p.kind === 'co');
-  const kMin = hasCo ? SIGN2.coMin / SIGN2.co : SIGN2.floor;
-  const a = fit(F, full, kMin);
-  if (a) return { ...a, short: false, needShort: false };
+  const a = fit(F, full, hasCo ? SIGN2.coMin / SIGN2.co : SIGN2.minPx / SIGN2.name);
+  if (a) return { ...none, ...a };
   const sh = signParts(o, F, true);
   const changed = sh.map((p) => p.t).join('|') !== full.map((p) => p.t).join('|');
-  if (changed) {
-    const b = fit(F, sh, kMin);
-    if (b) return { ...b, short: true, needShort: false };
-  }
   const parts = changed ? sh : full;
-  // 还放不下：继续缩到放得下为止（极端长名字；一行、不截字、不出画面）
-  let c = fit(F, parts, SIGN2.floor);
-  if (!c) {
-    let k: number = SIGN2.floor;
-    while (k > 0.05 && lineWidth(F, parts, k, 1, SIGN2.lineShort) > SIGN2.maxW) k = Math.round((k - 0.01) * 100) / 100;
-    c = { parts, k, spacing: 1, line: SIGN2.lineShort, width: lineWidth(F, parts, k, 1, SIGN2.lineShort) };
+  if (changed) {
+    const b = fit(F, sh, hasCo ? SIGN2.coMin / SIGN2.co : SIGN2.minPx / SIGN2.name);
+    if (b) return { ...none, ...b, short: true };
   }
-  return { ...c, short: changed, needShort: true };
+  // 各自缩到 24（k 一直降到最大的字也到 24）
+  const kAll = SIGN2.minPx / Math.max(...parts.map(sizeOf));
+  const c = fit(F, parts, kAll, true);
+  if (c) return { ...none, ...c, short: changed, needShort: true };
+  // 还放不下：公司版只写公司、个人版只写姓名（只剩一段的不再删）
+  const keep = parts.length > 1 ? parts.filter((p) => (o.style === 'company' || o.line ? p.kind === 'co' : p.kind === 'name')) : parts;
+  const one = keep.length ? keep : parts.slice(0, 1);
+  const d = fit(F, one, SIGN2.minPx / Math.max(...one.map(sizeOf)), true);
+  if (d) return { ...none, ...d, short: changed, dropped: one.length < parts.length, needShort: true };
+  // 一段 24 号还放不下（几乎不会：中文约 38 字、英文约 70 字）：再往下缩，不切字
+  let k = SIGN2.minPx / Math.max(...one.map(sizeOf));
+  while (k > 0.05 && lineWidth(F, one, k, 1, SIGN2.lineShort) > SIGN2.maxW) k = Math.round((k - 0.01) * 100) / 100;
+  return { ...none, parts: one, k, spacing: 1, line: SIGN2.lineShort, width: lineWidth(F, one, k, 1, SIGN2.lineShort), short: changed, dropped: one.length < parts.length, needShort: true };
 }
 
 // ── 人像 ─────────────────────────────────────────────────────────────
@@ -217,6 +229,47 @@ export async function portraitLayer(png: Buffer, at: { left: number; top: number
 export type Sign2Input = SignInput2 & { image: Buffer; b: GreetBase; templateId: string; portrait: Portrait | null; big?: boolean };
 const rgba = (c: readonly number[], a: number) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 
+const FONT_FILES = (F: Fonts2) => [
+  { name: 'LXGWWenKai', data: F.kai, weight: 500 as const, style: 'normal' as const },
+  { name: 'MaShanZheng', data: F.q, weight: 400 as const, style: 'normal' as const }
+];
+type Ink = { dark: boolean; darkInk: string; lineC: string; lineC0: string };
+/** 落款一行。mode：shadow 投影层 / gold 字层 / probe 测试用（只把第 visible 段画成白字，其余透明，不画细线） */
+function signRow(plan: SignPlan, y: number, ink: Ink, mode: 'shadow' | 'gold' | 'probe', visible = -1) {
+  const plainStyle = (p: Part) => ({
+    flexShrink: 0, fontFamily: p.brush ? 'MaShanZheng' : 'LXGWWenKai', fontSize: pxOf(p, plan.k, plan.clamp), lineHeight: 1.3, whiteSpace: 'nowrap' as const,
+    letterSpacing: plan.spacing ?? spacingOf(p), paddingRight: p.kind === 'co' ? 0 : SIGN2.namePad,
+    // 毛笔字往下挪，和楷体公司名上下居中（指令 189-1）
+    ...(p.brush ? { position: 'relative' as const, top: Math.round(pxOf(p, plan.k, plan.clamp) * SIGN2.brushDy) } : {})
+  });
+  const textStyle = (p: Part, i: number) => {
+    const base = plainStyle(p);
+    if (mode === 'probe') return { ...base, color: i === visible ? '#ffffff' : 'transparent' };
+    // 投影单独一层画在金字下面（样张 drop-shadow(0 2px 3px rgba(0,0,0,.55)) drop-shadow(0 0 14px rgba(0,0,0,.35))）：satori 的渐变字不带投影
+    if (mode === 'shadow') return { ...base, color: 'transparent', textShadow: '0 2px 3px rgba(0,0,0,0.55), 0 0 14px rgba(0,0,0,0.35)' };
+    return ink.dark
+      ? { ...base, color: ink.darkInk, textShadow: '0 0 10px rgba(255,255,255,0.75), 0 0 3px rgba(255,255,255,0.6)' }
+      : { ...base, backgroundImage: GOLD, backgroundClip: 'text' as const, color: 'transparent' };
+  };
+  const bar = (grad: string) => (mode === 'gold' ? { backgroundImage: grad } : {});
+  return (
+    <div style={{ position: 'absolute', left: 0, top: y - 60, width: W, height: 120, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div style={{ width: plan.line, height: 2, marginRight: SIGN2.gap, flexShrink: 0, display: 'flex', ...bar(`linear-gradient(90deg,${ink.lineC0},${ink.lineC})`) }} />
+      {plan.parts.map((p, i) => (
+        <span key={i} style={{ ...textStyle(p, i), marginRight: SIGN2.gap }}>{p.t}</span>
+      ))}
+      <div style={{ width: plan.line, height: 2, flexShrink: 0, display: 'flex', ...bar(`linear-gradient(90deg,${ink.lineC},${ink.lineC0})`) }} />
+    </div>
+  );
+}
+/** 测试用：落款那条（1080×120，黑底）只画第 visible 段白字，量真实墨迹宽度（指令 189-2：超出容器、被切就不过） */
+export async function renderSignProbe(plan: SignPlan, visible: number): Promise<Buffer> {
+  const F = await signFonts();
+  const ink: Ink = { dark: false, darkInk: '#000', lineC: '#fff', lineC0: '#fff' };
+  const node = <div style={{ width: W, height: 120, display: 'flex', position: 'relative', background: '#000' }}>{signRow(plan, 60, ink, 'probe', visible)}</div>;
+  return Buffer.from(await new ImageResponse(node, { width: W, height: 120, fonts: FONT_FILES(F) }).arrayBuffer());
+}
+
 export async function renderSign2(o: Sign2Input): Promise<Buffer> {
   const F = await signFonts();
   const plan = planSign2(F, o);
@@ -226,42 +279,18 @@ export async function renderSign2(o: Sign2Input): Promise<Buffer> {
   const { shade, a, ink, y } = o.b;
   const dark = ink === 'dark';
   const darkInk = rgba(shade.map((v) => Math.round(v * 0.6)), 1);
-  const lineC = dark ? darkInk : '#f3d58c';
-  const lineC0 = dark ? rgba(shade.map((v) => Math.round(v * 0.6)), 0) : 'rgba(243,213,140,0)';
-  const plainStyle = (p: Part) => ({
-    flexShrink: 0, fontFamily: p.brush ? 'MaShanZheng' : 'LXGWWenKai', fontSize: Math.round(sizeOf(p) * plan.k * 10) / 10, lineHeight: 1.3, whiteSpace: 'nowrap' as const,
-    letterSpacing: plan.spacing ?? spacingOf(p), paddingRight: p.kind === 'co' ? 0 : SIGN2.namePad
-  });
-  const textStyle = (p: Part) => {
-    const base = plainStyle(p);
-    return dark
-      ? { ...base, color: darkInk, textShadow: '0 0 10px rgba(255,255,255,0.75), 0 0 3px rgba(255,255,255,0.6)' }
-      : { ...base, backgroundImage: GOLD, backgroundClip: 'text' as const, color: 'transparent' };
+  const colors: Ink = {
+    dark, darkInk, lineC: dark ? darkInk : '#f3d58c', lineC0: dark ? rgba(shade.map((v) => Math.round(v * 0.6)), 0) : 'rgba(243,213,140,0)'
   };
-  // 投影单独一层画在金字下面（样张 drop-shadow(0 2px 3px rgba(0,0,0,.55)) drop-shadow(0 0 14px rgba(0,0,0,.35))）：satori 的渐变字不带投影
-  const shadowStyle = (p: Part) => ({ ...plainStyle(p), color: 'transparent', textShadow: '0 2px 3px rgba(0,0,0,0.55), 0 0 14px rgba(0,0,0,0.35)' });
-  const row = (shadow: boolean) => (
-    <div style={{ position: 'absolute', left: 0, top: y - 60, width: W, height: 120, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <div style={{ width: plan.line, height: 2, marginRight: SIGN2.gap, flexShrink: 0, display: 'flex', ...(shadow ? {} : { backgroundImage: `linear-gradient(90deg,${lineC0},${lineC})` }) }} />
-      {plan.parts.map((p, i) => (
-        <span key={i} style={{ ...(shadow ? shadowStyle(p) : textStyle(p)), marginRight: SIGN2.gap }}>{p.t}</span>
-      ))}
-      <div style={{ width: plan.line, height: 2, flexShrink: 0, display: 'flex', ...(shadow ? {} : { backgroundImage: `linear-gradient(90deg,${lineC},${lineC0})` }) }} />
-    </div>
-  );
-  const files = [
-    { name: 'LXGWWenKai', data: F.kai, weight: 500 as const, style: 'normal' as const },
-    { name: 'MaShanZheng', data: F.q, weight: 400 as const, style: 'normal' as const }
-  ];
   const node = (
     <div style={{ width: W, height: H, display: 'flex', position: 'relative' }}>
       <img src={dataUrl(o.image, 'image/jpeg')} width={W} height={H} style={{ position: 'absolute', left: 0, top: 0, width: W, height: H }} />
       {pic && <img src={dataUrl(pic, 'image/png')} width={W} height={H} style={{ position: 'absolute', left: 0, top: 0, width: W, height: H }} />}
       <div style={{ position: 'absolute', left: 0, top: 0, width: W, height: H, display: 'flex', backgroundImage: `linear-gradient(180deg,${rgba(shade, 0)} 1300px,${rgba(shade, a[0])} 1490px,${rgba(shade, a[1])} 1620px)` }} />
-      {plan.parts.length > 0 && !dark && row(true)}
-      {plan.parts.length > 0 && row(false)}
+      {plan.parts.length > 0 && !dark && signRow(plan, y, colors, 'shadow')}
+      {plan.parts.length > 0 && signRow(plan, y, colors, 'gold')}
     </div>
   );
-  const res = new ImageResponse(node, { width: W, height: H, fonts: files });
+  const res = new ImageResponse(node, { width: W, height: H, fonts: FONT_FILES(F) });
   return Buffer.from(await res.arrayBuffer());
 }

@@ -6,3 +6,4 @@
 - `override.json`：人工定的值（东哥看过的 4 张样张用样张原值）。
 - `mkts.py`：data.json → `lib/org/greetingBase.ts`。
 - 原底图来自模板库大图（blob 原文件），路径在脚本里按本机临时目录写的，换机器要改。旧底图不动。
+- 指令 189-4：`override.json` 里写 `"cover": {"blur":14,"alpha":0.8}` 的图（补的地方痕迹明显）——牌匾往下整片虚化加重，再从牌匾上沿往下压一层这张图自己的深色渐变，盖住竖边和倒影。目前：newyear-6。
