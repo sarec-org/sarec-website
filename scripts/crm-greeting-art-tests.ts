@@ -197,6 +197,18 @@ const ok = (name: string) => { n++; console.log('✓', name); };
     assert.equal(shortCompany('中美房地产商会'), null);
     assert.deepEqual(signCandidates({ style: 'company', card: { name: null, company: null }, line: '中美房地产商会 敬贺', fallbackLine: '祝您节日快乐' })[0], ['中美房地产商会', '敬贺']);
     assert.deepEqual(signCandidates({ style: 'personal', card: { name: '王东', company: '中美房地产商会' }, line: null, fallbackLine: 'x' }), [['中美房地产商会', '王东'], ['王东']]);
+    // 12/26 上线核对：东哥名片上的公司是英文长名、没有短名 → 公司版候选里不许出现光「敬贺」，放不下就是「王东 敬贺」
+    {
+      const en = { name: '王东', company: 'Sino -American Real Estate chamber' };
+      const cs = signCandidates({ style: 'company', card: en, line: null, fallbackLine: 'x' });
+      assert.ok(cs.every((c) => !(c.length === 1 && c[0] === '敬贺')), '公司版出现了光「敬贺」');
+      assert.deepEqual(cs, [['Sino -American Real Estate chamber', '敬贺'], ['王东', '敬贺']]);
+      for (const k of Object.keys(PLAQUE)) {
+        const { parts } = planSign(F, { style: 'company', card: en, line: null, fallbackLine: 'x' }, PLAQUE[k]);
+        assert.ok(parts.includes('王东') || parts.includes(en.company), `${k} 公司版没写公司也没写名字：${parts.join(' ')}`);
+      }
+      ok('公司名放不下又没短名：公司版退到「王东 敬贺」，不出光「敬贺」');
+    }
     const cards = [
       { name: '王东', company: '中美房地产商会' }, { name: '欧阳振华', company: '中美房地产商会' },
       { name: '王东', company: '洛杉矶华人房地产投资与资产管理有限责任公司' }, { name: '王东', company: 'Pacific Coast Realty Investment Group, Inc.' },

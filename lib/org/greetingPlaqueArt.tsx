@@ -47,7 +47,8 @@ export function signCandidates(o: SignInput): Cand[] {
   const add = (...p: (string | null)[]) => { const c = p.filter((x): x is string => !!x); if (c.length && !out.some((x) => x.join('|') === c.join('|'))) out.push(c); };
   if (o.style === 'company') {
     if (o.line) add(...splitLine(o.line));
-    if (co) { add(co, '敬贺'); add(short, '敬贺'); if (name) add(name, '敬贺'); else add(short ?? co); }
+    // 12/26 上线核对：公司名放不下、又没有短名时，不能出成光一个「敬贺」——直接退到「名字 敬贺」
+    if (co) { add(co, '敬贺'); if (short) add(short, '敬贺'); if (name) add(name, '敬贺'); else add(short ?? co); }
     else if (name) add(name, '敬贺');
   } else if (o.style === 'personal') {
     if (o.line) add(...splitLine(o.line));
