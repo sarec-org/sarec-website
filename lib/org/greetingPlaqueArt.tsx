@@ -11,8 +11,6 @@
  */
 import sharp from 'sharp';
 import { greetFaces, mw, toPng, dataUrl, placePortrait, type Faces, type Portrait } from './greetingArt';
-import { measure, type Metrics } from './fontMetrics';
-import { narrowLatin, NARROW_LATIN } from './greetingNarrowFont';
 import { PLAQUE, CENTER_SUBJECT, type Plaque } from './greetingPlaque';
 import { TEXT_BOTTOM, TEXT_BOTTOM_DEFAULT } from './greetingTextBottom';
 import { PORTRAIT_POS } from './greetingPortraitPos';
@@ -48,13 +46,12 @@ export function tidy(s: string | null | undefined): string | null {
   const t = (s ?? '').replace(/[\s　]+/g, ' ').replace(/ ?([-‐‑–]) ?/g, '$1').trim();
   return t || null;
 }
-const isLatin = (s: string) => /^[\x20-\x7E]+$/.test(s) && /[A-Za-z]/.test(s);
 
 /**
  * 署名阶梯（指令 178：公司名任何情况都不许丢；公司版绝不许只剩「敬贺」；仍然一行、不截字）。放不下就按顺序往下走：
  *   0 全称（公司版「公司 敬贺」、个人版「公司 姓名」、纯祝福「公司 姓名 敬贺」），66→44，占牌匾 86%
  *   1 去掉「有限公司 / Inc. / LLC」这类后缀
- *   2 英文公司名换窄体粗字（有字体文件才换），占牌匾宽放到 92%
+ *   2 占牌匾宽放到 92%（指令 180：不另加英文窄体字）
  *   3 公司版去掉「敬贺」只写公司名；个人版有人像只写公司名、没人像保留姓名＋公司名缩小（0.72）；纯祝福去掉「敬贺」
  *   4 字号最小到 34
  *   5 还放不下：继续缩到放下为止（不丢字），needShort = true，出图页提示会员填公司简称
@@ -104,17 +101,15 @@ function splitLine(l: string): string[] {
   const i = t.lastIndexOf(' ');
   return i > 0 ? [t.slice(0, i), t.slice(i + 1)] : [t];
 }
-/** 窄体：哪几段用英文窄体粗字（只有字体文件在、这段是纯英文公司名、走到第 2 步以后） */
-type Narrow = boolean[];
-const partW = (F: Faces, t: string, size: number, narrow: boolean, NF: Metrics | null) => (narrow && NF ? measure(NF, t, size, 0, F.sans) : mw(F, 900, t, size));
-export function signWidth(F: Faces, c: Cand, size: number, k: number[] = c.map(() => 1), narrow: Narrow = c.map(() => false), NF: Metrics | null = null): number {
+/** k：每段字号相对 size 的比例（个人版没人像时公司名缩小） */
+export function signWidth(F: Faces, c: Cand, size: number, k: number[] = c.map(() => 1)): number {
   let w = 0;
-  c.forEach((p, i) => { const s = size * k[i]; w += partW(F, p, s, narrow[i], NF) + SIGN.spacing * Array.from(p).length; });
+  c.forEach((p, i) => { w += mw(F, 900, p, size * k[i]) + SIGN.spacing * Array.from(p).length; });
   return w + SIGN.gap * size * (c.length - 1);
 }
 /** 在这么宽里放得下的最大字号（≤66），放不下 min 返回 0 */
-function fitSize(F: Faces, c: Cand, maxW: number, min: number, k?: number[], narrow?: Narrow, NF?: Metrics | null): number {
-  for (let s = SIGN.size; s >= min; s--) if (signWidth(F, c, s, k, narrow, NF) <= maxW) return s;
+function fitSize(F: Faces, c: Cand, maxW: number, min: number, k?: number[]): number {
+  for (let s = SIGN.size; s >= min; s--) if (signWidth(F, c, s, k) <= maxW) return s;
   return 0;
 }
 /** 同一节日用同一字号：按这个节日里最窄的牌匾 */
@@ -128,22 +123,18 @@ function narrowest(cat: string): number {
   }
   return v;
 }
-export type SignPlan = { parts: Cand; size: number; k: number[]; narrow: Narrow; step: 0 | 1 | 2 | 3 | 4 | 5; needShort: boolean };
-/** NF：英文窄体的字宽表（没有字体文件传 null，第 2 步只放宽到 92%） */
-export function planSign(F: Faces, o: SignInput, plaque: Plaque, NF: Metrics | null = null): SignPlan {
+export type SignPlan = { parts: Cand; size: number; k: number[]; step: 0 | 1 | 2 | 3 | 4 | 5; needShort: boolean };
+export function planSign(F: Faces, o: SignInput, plaque: Plaque): SignPlan {
   const base = Math.min(narrowest(plaque.cat), plaque.x1 - plaque.x0);
   const { list, co } = stages(o);
-  const nar = (st: Stage): Narrow => st.c.map((p) => !!NF && st.wide && p === co && isLatin(p));
   for (const st of list) {
-    const narrow = nar(st);
-    const s = fitSize(F, st.c, base * st.fill, st.min, st.k, narrow, NF);
-    if (s) return { parts: st.c, size: s, k: st.k, narrow, step: st.step, needShort: false };
+    const s = fitSize(F, st.c, base * st.fill, st.min, st.k);
+    if (s) return { parts: st.c, size: s, k: st.k, step: st.step, needShort: false };
   }
   // 还放不下：最后一级接着缩（仍是一行、不丢字、不截字），提示填公司简称
   const st = list[list.length - 1];
-  const narrow = nar(st);
-  const s = Math.max(16, fitSize(F, st.c, base * st.fill, 16, st.k, narrow, NF));
-  return { parts: st.c, size: s, k: st.k, narrow, step: 5, needShort: !!co };
+  const s = Math.max(16, fitSize(F, st.c, base * st.fill, 16, st.k));
+  return { parts: st.c, size: s, k: st.k, step: 5, needShort: !!co };
 }
 
 // ── 人像：清残影、定大小和位置 ───────────────────────────────────────
@@ -211,11 +202,10 @@ export type PlaqueInput = SignInput & { image: Buffer; templateId: string; portr
 export async function renderPlaque(o: PlaqueInput): Promise<Buffer> {
   const plaque = plaqueOf(o.templateId);
   if (!plaque) throw new Error('no plaque for template');
-  const [F0, nf] = await Promise.all([greetFaces(), narrowLatin()]);
-  const F: Faces = nf ? { ...F0, files: [...F0.files, nf.file] } : F0;
+  const F = await greetFaces();
   const ink = PLAQUE_INK[plaque.tone];
   const usePic = !!o.portrait && o.style === 'personal' && !CENTER_SUBJECT.includes(o.templateId);
-  const { parts, size, k, narrow } = planSign(F, { ...o, pic: usePic }, plaque, nf?.m ?? null);
+  const { parts, size, k } = planSign(F, { ...o, pic: usePic }, plaque);
   const plan = usePic && o.portrait ? planPortrait(o.templateId, plaque, o.portrait, o.big) : null;
   const pic = plan && o.portrait ? { ...plan, png: await placedPortrait(await cleanAlpha(o.portrait.png), plan.at, plaque) } : null;
   const base = dataUrl(o.image, 'image/jpeg');
@@ -238,7 +228,7 @@ export async function renderPlaque(o: PlaqueInput): Promise<Buffer> {
       <div style={{ position: 'absolute', left: plaque.x0, top: plaque.y0, width: pw, height: ph, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <div style={{ display: 'flex', alignItems: 'center', position: 'relative', top: -3, fontSize: size, fontWeight: 900, color: ink, letterSpacing: SIGN.spacing, lineHeight: 1, whiteSpace: 'nowrap' }}>
           {parts.map((t, i) => (
-            <span key={i} style={{ marginLeft: i ? Math.round(SIGN.gap * size) : 0, fontSize: Math.round(size * k[i]), ...(narrow[i] ? { fontFamily: NARROW_LATIN.family, fontWeight: 700 } : {}) }}>{t}</span>
+            <span key={i} style={{ marginLeft: i ? Math.round(SIGN.gap * size) : 0, fontSize: Math.round(size * k[i]) }}>{t}</span>
           ))}
         </div>
       </div>

@@ -28,7 +28,6 @@ import { clean } from './posterRender';
 import { greetFaces, renderBand, renderPhoto, type Portrait } from './greetingArt';
 import { planSign, plaqueOf, renderPlaque } from './greetingPlaqueArt';
 import { PLAQUE } from './greetingPlaque';
-import { narrowLatin } from './greetingNarrowFont';
 import { fetchPortrait, portraitOf } from '@/lib/crm/portrait';
 import { getContactInfo } from '@/lib/crm/contactInfo';
 
@@ -146,9 +145,9 @@ export async function greetingMe(contactId: string) {
 export const SHORT_HINT = '公司名太长，牌匾上一行字会很小。可以在下面「落款」里写一个公司简称再出图。';
 async function shortHint(card: GreetCard): Promise<{ needShort: boolean; shortHint: string | null }> {
   if (!card.company) return { needShort: false, shortHint: null };
-  const [F, nf] = await Promise.all([greetFaces(), narrowLatin()]);
+  const F = await greetFaces();
   const need = Object.values(PLAQUE).some((p) =>
-    (['company', 'personal'] as const).some((style) => planSign(F, { style, card: { name: card.name, company: card.company }, line: null, fallbackLine: FALLBACK_LINE }, p, nf?.m ?? null).needShort)
+    (['company', 'personal'] as const).some((style) => planSign(F, { style, card: { name: card.name, company: card.company }, line: null, fallbackLine: FALLBACK_LINE }, p).needShort)
   );
   return { needShort: need, shortHint: need ? SHORT_HINT : null };
 }

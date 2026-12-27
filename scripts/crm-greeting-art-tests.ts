@@ -7,7 +7,6 @@ import sharp from 'sharp';
 import React from 'react';
 (globalThis as unknown as { React: typeof React }).React = React;
 import { PLAQUE, CENTER_SUBJECT } from '@/lib/org/greetingPlaque';
-import { narrowLatin } from '@/lib/org/greetingNarrowFont';
 import { planSign, signCandidates, signWidth, shortCompany, cleanAlpha, planPortrait, tidy, SIGN, PLAQUE_PIC } from '@/lib/org/greetingPlaqueArt';
 import { planBand, bandTheme, placePortrait, PERSONAL_PIC, planPhotoText, greetFaces, photoLayout, PHOTO, phraseInk, PHRASE_CONTRAST } from '@/lib/org/greetingArt';
 import { TEXT_BOTTOM, TEXT_BOTTOM_DEFAULT } from '@/lib/org/greetingTextBottom';
@@ -203,19 +202,18 @@ const ok = (name: string) => { n++; console.log('✓', name); };
     assert.equal(tidy('Sino -American  Real Estate chamber'), 'Sino-American Real Estate chamber');
     assert.equal(tidy('  ABC  －  '), 'ABC －');
     {
-      const NF = (await narrowLatin())?.m ?? null;
       const en = { name: '王东', company: 'Sino -American Real Estate chamber' };
       for (const style of ['company', 'personal', 'plain'] as const) {
         for (const pic of [false, true]) {
           const cs = signCandidates({ style, card: en, line: null, fallbackLine: 'x', pic });
           assert.ok(cs.every((c) => c.some((t) => t === 'Sino-American Real Estate chamber')), `${style} 每个候选都有公司名：${JSON.stringify(cs)}`);
           for (const [id, p] of Object.entries(PLAQUE)) {
-            const r = planSign(F, { style, card: en, line: null, fallbackLine: 'x', pic }, p, NF);
+            const r = planSign(F, { style, card: en, line: null, fallbackLine: 'x', pic }, p);
             assert.ok(r.parts.includes('Sino-American Real Estate chamber'), `${id} ${style} 公司名丢了：${r.parts.join(' ')}`);
             assert.ok(!(r.parts.length === 1 && r.parts[0] === '敬贺'), `${id} 光「敬贺」`);
-            // 没有窄体字体文件时，极少数窄牌匾缩到 34 还放不下 → 第 5 步：继续缩、不丢字，并提示填公司简称
-            assert.ok(r.size >= SIGN.floor || (r.step === 5 && r.needShort && !NF), `${id} ${style} 字号 ${r.size} < 34（第 ${r.step} 步）`);
-            assert.ok(signWidth(F, r.parts, r.size, r.k, r.narrow, NF) <= (p.x1 - p.x0) * SIGN.wideFill + 0.5, `${id} ${style} 一行放得下`);
+            // 指令 180：极少数窄牌匾缩到 34 还放不下 → 第 5 步：继续缩、不丢字，并提示填公司简称
+            assert.ok(r.size >= SIGN.floor || (r.step === 5 && r.needShort), `${id} ${style} 字号 ${r.size} < 34（第 ${r.step} 步）`);
+            assert.ok(signWidth(F, r.parts, r.size, r.k) <= (p.x1 - p.x0) * SIGN.wideFill + 0.5, `${id} ${style} 一行放得下`);
           }
         }
       }
@@ -227,15 +225,14 @@ const ok = (name: string) => { n++; console.log('✓', name); };
       { name: null, company: '中美房地产商会' }, { name: '王东', company: null }
     ];
     const byCat = new Map<string, Set<number>>();
-    const NF0 = (await narrowLatin())?.m ?? null;
     const steps = new Map<number, number>();
     for (const [id, p] of Object.entries(PLAQUE)) {
       for (const [k, card] of Array.from(cards.entries())) for (const style of ['plain', 'company', 'personal'] as const) {
-        const r = planSign(F, { style, card, line: null, fallbackLine: '祝您节日快乐' }, p, NF0);
-        const w = signWidth(F, r.parts, r.size, r.k, r.narrow, NF0);
+        const r = planSign(F, { style, card, line: null, fallbackLine: '祝您节日快乐' }, p);
+        const w = signWidth(F, r.parts, r.size, r.k);
         const fill = r.step >= 2 ? SIGN.wideFill : SIGN.fill;
         assert.ok(w <= (p.x1 - p.x0) * fill + 0.5, `${id} ${style} 一行放得下（${w} > ${(p.x1 - p.x0) * fill}）`);
-        assert.ok(r.size <= SIGN.size && (r.size >= (r.step >= 4 ? SIGN.floor : SIGN.min) || (r.step === 5 && r.needShort && !NF0)), `${id} ${style} 字号 ${r.size}（第 ${r.step} 步）在范围里`);
+        assert.ok(r.size <= SIGN.size && (r.size >= (r.step >= 4 ? SIGN.floor : SIGN.min) || (r.step === 5 && r.needShort)), `${id} ${style} 字号 ${r.size}（第 ${r.step} 步）在范围里`);
         steps.set(r.step, (steps.get(r.step) ?? 0) + 1);
         if (card.company) assert.ok(r.parts.some((t) => t.includes(shortCompany(card.company!) ?? card.company!)), `${id} ${style} 公司名丢了：${r.parts.join(' ')}`);
         if (style === 'personal' && k === 0) { const s = byCat.get(p.cat) ?? new Set(); s.add(r.size); byCat.set(p.cat, s); }
@@ -248,7 +245,7 @@ const ok = (name: string) => { n++; console.log('✓', name); };
       assert.ok(pp.at.top + pp.at.height >= p.y0 + (p.y1 - p.y0) * 0.3, `${id} 人像下沿伸进牌匾（不露腰缝）：${pp.at.top + pp.at.height} < ${p.y0}`);
       assert.ok(pp.at.left + pp.at.width > 0 && pp.at.left < 1080, `${id} 人像在画面里`);
     }
-    console.log('  牌匾署名走到第几步（171 张 × 6 种名片 × 3 样式）：', JSON.stringify(Object.fromEntries(steps)), NF0 ? '（有窄体）' : '（没有窄体字体文件）');
+    console.log('  牌匾署名走到第几步（171 张 × 6 种名片 × 3 样式）：', JSON.stringify(Object.fromEntries(steps)));
     for (const [cat, sizes] of Array.from(byCat.entries())) assert.equal(sizes.size, 1, `${cat} 同一节日字号一致（${Array.from(sizes)}）`);
     assert.equal(CENTER_SUBJECT.length, 20);
     const ghost = await sharp({ create: { width: 4, height: 1, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
