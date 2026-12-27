@@ -90,6 +90,8 @@ export const NAV: Record<NavTab, Entry[]> = {
     { href: '/zh/staff/home-slides', label: '首页轮播', role: 'ops', words: ['轮播', 'banner', '横幅', '置顶', '首页大图', '大图', '首页图片', '轮播图', '首页横幅', '首页'] },
     { href: '/zh/staff/docs', label: '商会资料', role: 'admin', words: ['资料', 'PPT', 'PDF', '介绍', '商会介绍', '文件', '上传PDF', '商会资料'] },
     { href: '/zh/staff/newsletter', label: '邮件通讯', role: 'ops', words: ['邮件', '群发', '通讯', '发邮件', 'newsletter'] },
+    // 指令 171：节日当天 9 点自动发的商会祝福邮件（总开关、每个节日的开关、预览、先发给自己看）
+    { href: '/zh/staff/holiday-mail', label: '节日祝福邮件', role: 'admin', words: ['节日祝福邮件', '祝福邮件', '节日邮件', '节日问候', '拜年邮件', '自动祝福'], pin: ['节日祝福邮件', '祝福邮件', '节日邮件'] },
     { href: '/zh/staff/content-visibility', label: '文章显示范围', role: 'ops', words: ['内容显示范围', '显示范围', '文章', '全文', '简介', '隐藏文章'] },
     { href: '/zh/staff/cards', label: '内容审核', role: 'ops', words: ['审核', '名片', '电子名片', '客户照片', '下架', '名片审核', '照片审核', '照片'] },
     // 1.5.0 新页面（名字东哥 11/14 已点头）：群发、内容管理（举报 + 主页审核 + 机器拦下的内容）、商会风采

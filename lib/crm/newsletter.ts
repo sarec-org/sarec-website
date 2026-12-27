@@ -25,13 +25,14 @@ export type Filters = { audience?: 'all' | 'member' | 'registered'; eventTypes?:
 export type Recipient = { contactId: string; email: string; name: string | null; company: string | null; lastEvent: string | null };
 
 // 正式站用正式域名；预览 / 本地用这次部署自己的网址，退订链接指回当前环境（预览站的 NEXT_PUBLIC_SITE_URL 指着旧分支）
-const base = () => {
+export const mailBase = () => base();
+function base(): string {
   if (process.env.VERCEL_ENV === 'production') {
     const env = process.env.NEXT_PUBLIC_SITE_URL ?? '';
     return (/sinoamericanrec\.org/.test(env) ? env : 'https://sinoamericanrec.org').replace(/\/$/, '');
   }
   return (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : process.env.NEXT_PUBLIC_SITE_URL || 'https://sinoamericanrec.org').replace(/\/$/, '');
-};
+}
 const ACTIVE_APP = ['approved', 'paid', 'second_payment_due'];
 
 function cleanFilters(f: unknown): Filters {
@@ -404,7 +405,7 @@ export async function sendTest(s: Staff, id: number) {
   return { to: to.replace(/^(.{2}).*(@.*)$/, '$1***$2') };
 }
 
-function listUnsubHeaders(email: string): Record<string, string> {
+export function listUnsubHeaders(email: string): Record<string, string> {
   return { 'List-Unsubscribe': `<${unsubOneClick(email)}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' };
 }
 
@@ -432,7 +433,7 @@ export async function quotaState() {
   };
 }
 
-async function quotaAlert(msg: string) {
+export async function quotaAlert(msg: string) {
   const pool = getPool();
   const key = `quota_alert_${new Date().toISOString().slice(0, 10)}`;
   const done = await getSetting<boolean>(pool, key, false);
@@ -596,6 +597,9 @@ export async function recordEmailEvent(type: string, emailId: string | null, to:
   const col: Record<string, string> = { 'email.delivered': 'delivered_at', 'email.opened': 'opened_at', 'email.clicked': 'clicked_at', 'email.bounced': 'bounced_at', 'email.complained': 'complained_at' };
   const c = col[type];
   if (c && emailId) await pool.query(`UPDATE newsletter_sends SET ${c} = coalesce(${c}, now()) WHERE resend_id = $1`, [emailId]);
+  // 指令 171 节日祝福邮件：同一套 webhook 统计（送达 / 打开 / 退信 / 投诉）
+  const hc: Record<string, string> = { 'email.delivered': 'delivered_at', 'email.opened': 'opened_at', 'email.bounced': 'bounced_at', 'email.complained': 'complained_at' };
+  if (hc[type] && emailId) await pool.query(`UPDATE holiday_mail_sends SET ${hc[type]} = coalesce(${hc[type]}, now()) WHERE resend_id = $1`, [emailId]).catch(() => undefined);
   // 投诉：以后再也不发；永久退信：也停发
   if (type === 'email.complained' || type === 'email.bounced') {
     for (const addr of to) {
