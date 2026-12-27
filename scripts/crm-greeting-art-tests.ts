@@ -229,7 +229,7 @@ const ok = (name: string) => { n++; console.log('✓', name); };
   }
   {
     // 指令 188 新落款：去牌匾底图、一行淡金落款、人像放大渐隐
-    const { signFonts, planSign2, lineWidth, cleanBase, planPortrait2, PIC2, SIGN2, companyOf, renderSignProbe, pxOf } = await import('@/lib/org/greetingSignArt');
+    const { signFonts, planSign2, lineWidth, cleanBase, planPortrait2, PIC2, SIGN2, companyOf, renderSignProbe, pxOf, PIC2_ADJ } = await import('@/lib/org/greetingSignArt');
     const { GREET_BASE } = await import('@/lib/org/greetingBase');
     const F = await signFonts();
     const cards = [
@@ -294,6 +294,11 @@ const ok = (name: string) => { n++; console.log('✓', name); };
       assert.ok(at.top + at.height >= PIC2.fadeTo, `${tid} 人像下沿过 1430`);
       const short = planPortrait2(tid, { w: 300, h: 200, face: { x: 100, y: 10, w: 100, h: 100 } }, big);
       assert.ok(short.top + short.height >= PIC2.fadeTo, `${tid} 短人像往下放，不露切口`);
+    }
+    // 指令 189-3：逐张挪 / 缩人像，最小缩到样张的 85%，只给有新底图的模板
+    for (const [tid, v] of Object.entries(PIC2_ADJ)) {
+      assert.ok(GREET_BASE[tid], `${tid} 有新底图`);
+      for (const adj of [v.personal, v.big]) if (adj) assert.ok((adj.scale ?? 1) >= 0.85 && (adj.cx == null || (adj.cx >= 0 && adj.cx <= 1080)), `${tid} 人像缩放 ≥ 85%、位置在画面里`);
     }
     ok(`新落款（指令 188/189）：真出图量 ${probed} 段字没被切、在画面里、不重叠、毛笔字和公司名上下居中；${Object.keys(GREET_BASE).length} 张新底图 × 10 种名片 × 3 样式一行 ≤ 1000、公司名不丢、个人/自由职业当没公司、缺字整名楷体、纯祝福不落款；底图对不上不换；人像头顶和下沿`);
   }

@@ -177,9 +177,22 @@ export function planSign2(F: Fonts2, o: SignInput2): SignPlan {
 }
 
 // ── 人像 ─────────────────────────────────────────────────────────────
+/**
+ * 放大以后挡住主体的图逐张挪 / 缩（指令 189-3：以不挡主体为准，最小缩到样张的 85%；挪不开就不放人像）。
+ * cx：脸中心横坐标；scale：相对样张大小；none：这一版不放人像。personal 个人版、big 大照片版。
+ */
+type PicAdj = { cx?: number; scale?: number; none?: boolean };
+export const PIC2_ADJ: Record<string, { personal?: PicAdj; big?: PicAdj }> = {
+  'e1522515-df73-4f74-b0f2-3d5157a3c881': { personal: { cx: 200 }, big: { cx: 200 } }, // springfest-1：往左挪，露出羊后腿
+  'c8f8a3dc-7614-4e1a-9be8-92081a0719f9': { personal: { cx: 900, scale: 0.85 }, big: { cx: 930, scale: 0.85 } } // springfest-3：往右挪、缩小，羊头整个露出来
+};
+export function picAdj(templateId: string, big = false): PicAdj {
+  return PIC2_ADJ[templateId]?.[big ? 'big' : 'personal'] ?? {};
+}
 export function planPortrait2(templateId: string, p: Pick<Portrait, 'w' | 'h' | 'face'>, big = false) {
-  const pos: number[] | null = PORTRAIT_FIX[templateId] ?? PORTRAIT_POS[templateId] ?? null;
-  const faceW = big ? PIC2.photoFaceW : PIC2.faceW;
+  const adj = picAdj(templateId, big);
+  const pos: number[] | null = adj.cx != null ? [adj.cx] : PORTRAIT_FIX[templateId] ?? PORTRAIT_POS[templateId] ?? null;
+  const faceW = Math.round((big ? PIC2.photoFaceW : PIC2.faceW) * (adj.scale ?? 1));
   const k = faceW / p.face.w;
   const width = Math.round(p.w * k);
   const height = Math.round(p.h * k);
@@ -273,7 +286,7 @@ export async function renderSignProbe(plan: SignPlan, visible: number): Promise<
 export async function renderSign2(o: Sign2Input): Promise<Buffer> {
   const F = await signFonts();
   const plan = planSign2(F, o);
-  const usePic = !!o.portrait && o.style === 'personal' && !CENTER_SUBJECT.includes(o.templateId);
+  const usePic = !!o.portrait && o.style === 'personal' && !CENTER_SUBJECT.includes(o.templateId) && !picAdj(o.templateId, o.big).none;
   const at = usePic && o.portrait ? planPortrait2(o.templateId, o.portrait, o.big) : null;
   const pic = at && o.portrait ? await portraitLayer(o.portrait.png, at) : null;
   const { shade, a, ink, y } = o.b;

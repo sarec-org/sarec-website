@@ -21,6 +21,10 @@ def run(tid,out,fx=0,cover=None):
   if len(dn)<h: dn=np.concatenate([np.repeat(gblur(dn,6)[:1],h-len(dn),0),dn])
   t=np.linspace(0,1,h)[:,None,None]; t=np.clip((t-.12)/.6,0,1); t=t*t*(3-2*t)
   f=up*(1-t)+dn*t
+  if cover and cover.get('fill')=='inner':  # 指令 189-4：取这张图牌匾里面干净的红色纸纹（去掉金边）拉满补的地方
+    ins=cover.get('inset',28); tex=im[y0+ins:y1-ins,x0+ins:x1-ins]
+    tex=np.asarray(Image.fromarray(np.clip(tex,0,255).astype(np.uint8)).resize((r-l,h),Image.LANCZOS),np.float32)
+    f=f.copy(); f[:,l:r]=tex
   m=np.zeros((H,W),np.float32); m[a+8:b-8,l+8:r-8]=1; m=np.clip(gblur(m,5)*1.25,0,1); m[:a]=0; m[b:]=0
   if fx:  # 左右两头加宽过渡（方块痕迹明显的图用）：牌匾外再往外 fx 像素慢慢淡出
     xs=np.arange(W,dtype=np.float32); ramp=np.clip(np.minimum(xs-(l-fx),(r+fx)-xs)/(2*fx),0,1)

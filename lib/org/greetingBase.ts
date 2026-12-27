@@ -13,10 +13,10 @@ export const GREET_BASE: Record<string, GreetBase> = {
   'c103f367-2d8f-4056-ac02-ce22be82db0c': { src: 'c1a176d9ca9be969', shade: [6, 12, 30], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // newyear-4
   'acacf402-a52b-418a-a76e-a53b33aeb930': { src: 'fe82b08e2a6d2219', shade: [50, 25, 15], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // newyear-5
   'd8268d43-2c2e-45d8-9554-9bf42c814c75': { src: '41638497b7d0ab4f', shade: [29, 17, 9], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // newyear-6
-  'e1522515-df73-4f74-b0f2-3d5157a3c881': { src: '68adce076b414bed', shade: [69, 3, 2], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // springfest-1
+  'e1522515-df73-4f74-b0f2-3d5157a3c881': { src: '68adce076b414bed', shade: [55, 2, 1], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // springfest-1
   '15f2b4c8-4375-4de4-b44e-78ea7f039ac5': { src: '8d8d27ac20c9adff', shade: [45, 3, 1], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // springfest-2
-  'c8f8a3dc-7614-4e1a-9be8-92081a0719f9': { src: '86af251f23c57fa4', shade: [69, 21, 24], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // springfest-3
+  'c8f8a3dc-7614-4e1a-9be8-92081a0719f9': { src: '86af251f23c57fa4', shade: [52, 16, 18], a: [0.72, 0.8], ink: 'gold', y: 1497 }, // springfest-3
   '03d6b9eb-13df-4df2-b521-c3661a390144': { src: '2753501ac15c04e3', shade: [28, 12, 8], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // springfest-4
   '6cf5ab02-f97e-4101-a9f5-85f617e005de': { src: '8f67dc6a15686137', shade: [59, 16, 15], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // springfest-5
-  '7a274d78-9237-4abe-8e9c-bf61c1351ffb': { src: '69afc6ab49613a1c', shade: [69, 5, 3], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // springfest-6
+  '7a274d78-9237-4abe-8e9c-bf61c1351ffb': { src: '69afc6ab49613a1c', shade: [55, 4, 3], a: [0.62, 0.72], ink: 'gold', y: 1497 }, // springfest-6
 };
