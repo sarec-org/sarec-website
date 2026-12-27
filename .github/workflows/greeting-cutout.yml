@@ -1,0 +1,46 @@
+# 节日祝福抠像（指令 168）：网站上有排队等抠的照片才干活（rembg isnet-general-use，开源，用仓库免费的 Actions 分钟数，不新增付费服务）。
+# - 每 15 分钟看一眼（比 jobs-dispatch 晚 2 分钟，数据库正醒着；没排队的几秒就结束，不装东西）；也可以手动 / 双击文件触发。
+# - 沿用仓库已有的 Secrets REMINDER_CRON_SECRET（/api/cron/cutout 认它），不新增密钥。
+# - 照片只用来抠图：不上传任何产物（artifact），日志不打地址、图、姓名；模型文件缓存在 Actions 缓存里（不含照片）。
+name: greeting-cutout
+on:
+  schedule:
+    - cron: '9,24,39,54 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: greeting-cutout
+  cancel-in-progress: false
+jobs:
+  cut:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CUTOUT_SECRET: ${{ secrets.REMINDER_CRON_SECRET }}
+    steps:
+      - name: Anything queued?
+        id: q
+        run: |
+          if [ -z "$CUTOUT_SECRET" ]; then echo "secret not set"; echo "n=0" >> "$GITHUB_OUTPUT"; exit 0; fi
+          n=$(curl -s -m 30 -H "Authorization: Bearer $CUTOUT_SECRET" "https://sinoamericanrec.org/api/cron/cutout?task=count" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("pending",0))' 2>/dev/null || echo 0)
+          echo "pending=$n"; echo "n=$n" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.q.outputs.n != '0'
+        with:
+          sparse-checkout: scripts/cutout
+      - uses: actions/setup-python@v5
+        if: steps.q.outputs.n != '0'
+        with:
+          python-version: '3.11'
+      - uses: actions/cache@v4
+        if: steps.q.outputs.n != '0'
+        with:
+          path: ~/.u2net
+          key: u2net-isnet-general-use-v1
+      - name: Install
+        if: steps.q.outputs.n != '0'
+        run: pip install -q "rembg[cpu]==2.0.61" opencv-python-headless==4.10.0.84
+      - name: Cut
+        if: steps.q.outputs.n != '0'
+        run: python scripts/cutout/cut.py
