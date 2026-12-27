@@ -1,0 +1,267 @@
+/* eslint-disable @next/next/no-img-element, jsx-a11y/alt-text -- 这里的 <img> 是给 next/og 出图用的，不是网页 */
+/**
+ * 指令 188 祝福图新落款（东哥 12/26 21:42 看过 4 张样张：「那 4 张行」；样张和源码在 给东哥_只给东哥看/祝福新落款_1226/）：
+ * - 底图换成「去掉牌匾」的新底图（lib/org/greetbase，参数见 greetingBase.ts）；原底图对不上（模板换过图）就不走这里，还用老的牌匾排法。
+ * - 底部压暗：y1300 到底部渐变，颜色取这张图下部自己的深色（shade），浓度逐张定（a）。
+ * - 落款一行居中，中心 y1497（主体靠下的图 1535）：公司名楷体（霞鹜文楷）58、字距 7；姓名毛笔字（马善政）86、「敬贺」78、字距 4；
+ *   淡金渐变字加柔和投影，两边各一条 96 宽、往外渐隐的细线。毛笔字体缺字（繁体、英文）的名字整个用楷体，不混两种字体。
+ * - 放不下：细线缩到 44 → 字距收到 1 → 整体缩小（总宽 ≤ 1000，公司名最小 34）→ 去公司后缀（指令 178 的规则）→ 再缩。
+ *   公司名不丢、不换行、不截字；公司版不会只剩「敬贺」。「个人」「自由职业」当没填公司。
+ * - 纯祝福：没有落款（只有新底图和压暗）。
+ * - 个人版 / 大照片版：人像放大到样张大小（脸宽 210 / 280），左右位置沿用量好的（greetingPortraitPos / Fix），
+ *   头顶在祝福语下面至少 95、不高于 y700；y1325 到 y1430 渐隐融进前景。底图中间是手、人的（CENTER_SUBJECT）照旧不放人像。
+ * 字体：霞鹜文楷 Medium、马善政，都是 SIL OFL 1.1（授权 lib/org/greetfonts/OFL-*.txt），指挥窗口给的文件原样用。
+ */
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import sharp from 'sharp';
+import { ImageResponse } from 'next/og';
+import { parseMetrics, type Metrics } from './fontMetrics';
+import { dataUrl, type Portrait } from './greetingArt';
+import { GREET_BASE, type GreetBase } from './greetingBase';
+import { CENTER_SUBJECT } from './greetingPlaque';
+import { shortCompany } from './greetingPlaqueArt';
+import { TEXT_BOTTOM, TEXT_BOTTOM_DEFAULT } from './greetingTextBottom';
+import { PORTRAIT_POS } from './greetingPortraitPos';
+import { PORTRAIT_FIX } from './greetingPortraitFix';
+import { LARGE } from './posterTemplates';
+
+const W = LARGE.w;
+const H = LARGE.h;
+export const SIGN2 = {
+  co: 58, coSpacing: 7, name: 86, jh: 78, nameSpacing: 4, namePad: 6, gap: 26, line: 96, lineShort: 44,
+  lineAt: 980, maxW: 1000, coMin: 34, step: 0.02, floor: 0.3
+} as const;
+export const PIC2 = { faceW: 210, photoFaceW: 280, topMin: 700, headGap: 95, fadeFrom: 1325, fadeTo: 1430, cx: 540 } as const;
+const GOLD = 'linear-gradient(180deg,#fff7d8 8%,#f7dc94 48%,#dca24a 92%)';
+
+// ── 字体 ─────────────────────────────────────────────────────────────
+type Fonts2 = { kai: Buffer; q: Buffer; mKai: Metrics; mQ: Metrics };
+let fontsCache: Promise<Fonts2> | null = null;
+export function signFonts(): Promise<Fonts2> {
+  if (!fontsCache) {
+    const dir = path.join(process.cwd(), 'lib/org/greetfonts');
+    fontsCache = Promise.all([readFile(path.join(dir, 'LXGWWenKai-Medium.ttf')), readFile(path.join(dir, 'MaShanZheng-Regular.ttf'))])
+      .then(([kai, q]) => ({ kai, q, mKai: parseMetrics(kai), mQ: parseMetrics(q) }))
+      .catch((e) => { fontsCache = null; throw e; });
+  }
+  return fontsCache;
+}
+
+// ── 新底图 ───────────────────────────────────────────────────────────
+export const baseOf = (templateId: string | null | undefined): GreetBase | null => (templateId && GREET_BASE[templateId]) || null;
+const cleanCache = new Map<string, Promise<Buffer>>();
+/** 原底图对得上（sha1 前 16 位）才给新底图，否则 null（调用方用老排法） */
+export async function cleanBase(templateId: string | null | undefined, image: Buffer): Promise<{ img: Buffer; b: GreetBase } | null> {
+  const b = baseOf(templateId);
+  if (!b || !templateId) return null;
+  if (createHash('sha1').update(image).digest('hex').slice(0, 16) !== b.src) return null;
+  let p = cleanCache.get(templateId);
+  if (!p) {
+    p = readFile(path.join(process.cwd(), 'lib/org/greetbase', `${templateId}.jpg`));
+    p.catch(() => cleanCache.delete(templateId));
+    cleanCache.set(templateId, p);
+  }
+  try {
+    return { img: await p, b };
+  } catch {
+    return null;
+  }
+}
+
+// ── 落款：分段、量宽、定字号 ─────────────────────────────────────────
+export type SignStyle2 = 'plain' | 'company' | 'personal';
+export type Part = { t: string; kind: 'co' | 'name' | 'jh'; brush: boolean };
+export type SignInput2 = { style: SignStyle2; card: { name: string | null; company: string | null }; line: string | null };
+
+/** 理顺空格、连字符（「Sino -American」→「Sino-American」） */
+export const tidy = (s: string) => s.replace(/\s+/g, ' ').replace(/\s*([-–—])\s*/g, '$1').trim();
+/** 「个人」「自由职业」这类不是公司名：当没填 */
+const NOT_CO = /^(个人|自由职业者?|自由职业人|无|没有|none|n\/?a|self[- ]?employed|freelancer?)$/i;
+export const companyOf = (c: string | null | undefined) => {
+  const t = c ? tidy(c) : '';
+  return t && !NOT_CO.test(t) ? t : null;
+};
+const hasAll = (m: Metrics, s: string) => Array.from(s).every((ch) => /\s/.test(ch) || m.has(ch.codePointAt(0)!));
+
+export function signParts(o: SignInput2, F: Pick<Fonts2, 'mQ'>, shortCo = false): Part[] {
+  if (o.style === 'plain') return [];
+  const name = o.card.name ? tidy(o.card.name) || null : null;
+  let co = companyOf(o.card.company);
+  if (co && shortCo) co = shortCompany(co) ?? co;
+  const brush = (t: string) => hasAll(F.mQ, t);
+  const nm = (t: string): Part => ({ t, kind: 'name', brush: brush(t) });
+  const JH: Part = { t: '敬贺', kind: 'jh', brush: true };
+  if (o.line) {
+    const t = tidy(o.line);
+    const i = t.lastIndexOf(' ');
+    if (i <= 0) return [{ t, kind: 'co', brush: false }];
+    let head = t.slice(0, i);
+    if (shortCo) head = shortCompany(head) ?? head;
+    const last = t.slice(i + 1);
+    return [{ t: head, kind: 'co', brush: false }, last === '敬贺' ? JH : nm(last)];
+  }
+  if (o.style === 'company') {
+    if (co) return [{ t: co, kind: 'co', brush: false }, JH];
+    if (name) return [nm(name), JH];
+    return [];
+  }
+  const out: Part[] = [];
+  if (co) out.push({ t: co, kind: 'co', brush: false });
+  if (name) out.push(nm(name));
+  return out;
+}
+
+const sizeOf = (p: Part) => (p.kind === 'co' ? SIGN2.co : p.kind === 'jh' ? SIGN2.jh : SIGN2.name);
+const spacingOf = (p: Part) => (p.kind === 'co' ? SIGN2.coSpacing : SIGN2.nameSpacing);
+function textW(F: Fonts2, p: Part, size: number, spacing: number) {
+  const m = p.brush ? F.mQ : F.mKai;
+  let w = 0;
+  for (const ch of Array.from(p.t)) {
+    const cp = ch.codePointAt(0)!;
+    w += (m.has(cp) ? m.adv(cp) : F.mKai.adv(cp)) * size + spacing;
+  }
+  return w + (p.kind === 'co' ? 0 : SIGN2.namePad);
+}
+export type SignPlan = { parts: Part[]; k: number; spacing: number | null; line: number; width: number; short: boolean; needShort: boolean };
+export function lineWidth(F: Fonts2, parts: Part[], k: number, spacing: number | null, line: number) {
+  return parts.reduce((w, p) => w + textW(F, p, sizeOf(p) * k, spacing ?? spacingOf(p)) + SIGN2.gap, 0) + 2 * line + SIGN2.gap;
+}
+function fit(F: Fonts2, parts: Part[], kMin: number): Omit<SignPlan, 'short' | 'needShort'> | null {
+  let line: number = SIGN2.line;
+  let spacing: number | null = null;
+  if (lineWidth(F, parts, 1, spacing, line) > SIGN2.lineAt) line = SIGN2.lineShort;
+  if (lineWidth(F, parts, 1, spacing, line) > SIGN2.maxW) spacing = 1;
+  for (let k = 1; k >= kMin - 1e-9; k = Math.round((k - SIGN2.step) * 100) / 100) {
+    const w = lineWidth(F, parts, k, spacing, line);
+    if (w <= SIGN2.maxW) return { parts, k, spacing, line, width: w };
+  }
+  return null;
+}
+/** 定落款：全称 → 缩（公司名 ≥ 34）→ 去后缀 → 再缩（不设 34 下限，最小 0.3 倍） */
+export function planSign2(F: Fonts2, o: SignInput2): SignPlan {
+  const full = signParts(o, F);
+  if (!full.length) return { parts: [], k: 1, spacing: null, line: SIGN2.line, width: 0, short: false, needShort: false };
+  const hasCo = full.some((p) => p.kind === 'co');
+  const kMin = hasCo ? SIGN2.coMin / SIGN2.co : SIGN2.floor;
+  const a = fit(F, full, kMin);
+  if (a) return { ...a, short: false, needShort: false };
+  const sh = signParts(o, F, true);
+  const changed = sh.map((p) => p.t).join('|') !== full.map((p) => p.t).join('|');
+  if (changed) {
+    const b = fit(F, sh, kMin);
+    if (b) return { ...b, short: true, needShort: false };
+  }
+  const parts = changed ? sh : full;
+  // 还放不下：继续缩到放得下为止（极端长名字；一行、不截字、不出画面）
+  let c = fit(F, parts, SIGN2.floor);
+  if (!c) {
+    let k: number = SIGN2.floor;
+    while (k > 0.05 && lineWidth(F, parts, k, 1, SIGN2.lineShort) > SIGN2.maxW) k = Math.round((k - 0.01) * 100) / 100;
+    c = { parts, k, spacing: 1, line: SIGN2.lineShort, width: lineWidth(F, parts, k, 1, SIGN2.lineShort) };
+  }
+  return { ...c, short: changed, needShort: true };
+}
+
+// ── 人像 ─────────────────────────────────────────────────────────────
+export function planPortrait2(templateId: string, p: Pick<Portrait, 'w' | 'h' | 'face'>, big = false) {
+  const pos: number[] | null = PORTRAIT_FIX[templateId] ?? PORTRAIT_POS[templateId] ?? null;
+  const faceW = big ? PIC2.photoFaceW : PIC2.faceW;
+  const k = faceW / p.face.w;
+  const width = Math.round(p.w * k);
+  const height = Math.round(p.h * k);
+  const tb = TEXT_BOTTOM[templateId] ?? TEXT_BOTTOM_DEFAULT;
+  let top = Math.max(PIC2.topMin, tb + PIC2.headGap);
+  // 人像下沿要过渐隐线（y1430），不然看得到切口：短的往下放
+  if (top + height < PIC2.fadeTo + 10) top = PIC2.fadeTo + 10 - height;
+  const cx = pos?.[0] ?? PIC2.cx;
+  return { left: Math.round(cx - (p.face.x + p.face.w / 2) * k), top, width, height, faceW };
+}
+/** 人像图层（整张 1080×1620 透明 PNG）：清残影、缩放、加柔和投影，y1325–1430 渐隐 */
+export async function portraitLayer(png: Buffer, at: { left: number; top: number; width: number; height: number }): Promise<Buffer> {
+  const { data, info } = await sharp(png).resize(at.width, at.height, { fit: 'fill' }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  for (let i = 3; i < data.length; i += 4) if (data[i] < 60) data[i] = 0; // 清半透明残影（和老排法一样）
+  const pic = await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer();
+  // 放进整张画布（超出画面的自然裁掉）
+  const L = Math.max(0, at.left), T = Math.max(0, at.top);
+  const cropL = L - at.left, cropT = T - at.top;
+  const cw = Math.min(at.width - cropL, W - L), ch = Math.min(at.height - cropT, H - T);
+  if (cw <= 0 || ch <= 0) return sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer();
+  const cut = await sharp(pic).extract({ left: cropL, top: cropT, width: cw, height: ch }).png().toBuffer();
+  const canvas = () => sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } });
+  const person = await canvas().composite([{ input: cut, left: L, top: T }]).raw().toBuffer();
+  // 投影：人像轮廓往下 8px、模糊 13、40% 黑（样张 drop-shadow(0 8px 26px rgba(0,0,0,.4))）
+  const sh = Buffer.alloc(W * H * 4);
+  for (let y = 8; y < H; y++) for (let x = 0; x < W; x++) sh[(y * W + x) * 4 + 3] = person[((y - 8) * W + x) * 4 + 3];
+  const shadow = await sharp(sh, { raw: { width: W, height: H, channels: 4 } }).blur(13).raw().toBuffer();
+  const out = Buffer.alloc(W * H * 4);
+  for (let y = 0; y < H; y++) {
+    const f = y <= PIC2.fadeFrom ? 1 : y >= PIC2.fadeTo ? 0 : (PIC2.fadeTo - y) / (PIC2.fadeTo - PIC2.fadeFrom);
+    if (!f) continue;
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      const pa = person[i + 3] / 255, sa = (shadow[i + 3] / 255) * 0.4;
+      const a = pa + sa * (1 - pa);
+      if (a <= 0) continue;
+      out[i] = Math.round((person[i] * pa) / a);
+      out[i + 1] = Math.round((person[i + 1] * pa) / a);
+      out[i + 2] = Math.round((person[i + 2] * pa) / a);
+      out[i + 3] = Math.round(a * f * 255);
+    }
+  }
+  return sharp(out, { raw: { width: W, height: H, channels: 4 } }).png().toBuffer();
+}
+
+// ── 出图 ─────────────────────────────────────────────────────────────
+export type Sign2Input = SignInput2 & { image: Buffer; b: GreetBase; templateId: string; portrait: Portrait | null; big?: boolean };
+const rgba = (c: readonly number[], a: number) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+
+export async function renderSign2(o: Sign2Input): Promise<Buffer> {
+  const F = await signFonts();
+  const plan = planSign2(F, o);
+  const usePic = !!o.portrait && o.style === 'personal' && !CENTER_SUBJECT.includes(o.templateId);
+  const at = usePic && o.portrait ? planPortrait2(o.templateId, o.portrait, o.big) : null;
+  const pic = at && o.portrait ? await portraitLayer(o.portrait.png, at) : null;
+  const { shade, a, ink, y } = o.b;
+  const dark = ink === 'dark';
+  const darkInk = rgba(shade.map((v) => Math.round(v * 0.6)), 1);
+  const lineC = dark ? darkInk : '#f3d58c';
+  const lineC0 = dark ? rgba(shade.map((v) => Math.round(v * 0.6)), 0) : 'rgba(243,213,140,0)';
+  const plainStyle = (p: Part) => ({
+    flexShrink: 0, fontFamily: p.brush ? 'MaShanZheng' : 'LXGWWenKai', fontSize: Math.round(sizeOf(p) * plan.k * 10) / 10, lineHeight: 1.3, whiteSpace: 'nowrap' as const,
+    letterSpacing: plan.spacing ?? spacingOf(p), paddingRight: p.kind === 'co' ? 0 : SIGN2.namePad
+  });
+  const textStyle = (p: Part) => {
+    const base = plainStyle(p);
+    return dark
+      ? { ...base, color: darkInk, textShadow: '0 0 10px rgba(255,255,255,0.75), 0 0 3px rgba(255,255,255,0.6)' }
+      : { ...base, backgroundImage: GOLD, backgroundClip: 'text' as const, color: 'transparent' };
+  };
+  // 投影单独一层画在金字下面（样张 drop-shadow(0 2px 3px rgba(0,0,0,.55)) drop-shadow(0 0 14px rgba(0,0,0,.35))）：satori 的渐变字不带投影
+  const shadowStyle = (p: Part) => ({ ...plainStyle(p), color: 'transparent', textShadow: '0 2px 3px rgba(0,0,0,0.55), 0 0 14px rgba(0,0,0,0.35)' });
+  const row = (shadow: boolean) => (
+    <div style={{ position: 'absolute', left: 0, top: y - 60, width: W, height: 120, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div style={{ width: plan.line, height: 2, marginRight: SIGN2.gap, flexShrink: 0, display: 'flex', ...(shadow ? {} : { backgroundImage: `linear-gradient(90deg,${lineC0},${lineC})` }) }} />
+      {plan.parts.map((p, i) => (
+        <span key={i} style={{ ...(shadow ? shadowStyle(p) : textStyle(p)), marginRight: SIGN2.gap }}>{p.t}</span>
+      ))}
+      <div style={{ width: plan.line, height: 2, flexShrink: 0, display: 'flex', ...(shadow ? {} : { backgroundImage: `linear-gradient(90deg,${lineC},${lineC0})` }) }} />
+    </div>
+  );
+  const files = [
+    { name: 'LXGWWenKai', data: F.kai, weight: 500 as const, style: 'normal' as const },
+    { name: 'MaShanZheng', data: F.q, weight: 400 as const, style: 'normal' as const }
+  ];
+  const node = (
+    <div style={{ width: W, height: H, display: 'flex', position: 'relative' }}>
+      <img src={dataUrl(o.image, 'image/jpeg')} width={W} height={H} style={{ position: 'absolute', left: 0, top: 0, width: W, height: H }} />
+      {pic && <img src={dataUrl(pic, 'image/png')} width={W} height={H} style={{ position: 'absolute', left: 0, top: 0, width: W, height: H }} />}
+      <div style={{ position: 'absolute', left: 0, top: 0, width: W, height: H, display: 'flex', backgroundImage: `linear-gradient(180deg,${rgba(shade, 0)} 1300px,${rgba(shade, a[0])} 1490px,${rgba(shade, a[1])} 1620px)` }} />
+      {plan.parts.length > 0 && !dark && row(true)}
+      {plan.parts.length > 0 && row(false)}
+    </div>
+  );
+  const res = new ImageResponse(node, { width: W, height: H, fonts: files });
+  return Buffer.from(await res.arrayBuffer());
+}
