@@ -194,7 +194,7 @@ async function realImageCheck(tpl: Tpl): Promise<boolean> {
     const { holidayGreetingJpeg } = await import('@/lib/org/holidayMailArt');
     const full = await getTemplate(tpl.id);
     if (!full) return false;
-    const jpg = await holidayGreetingJpeg(await fetchTemplateImage(full, 'l', mailBase()), full.category_key);
+    const jpg = await holidayGreetingJpeg(await fetchTemplateImage(full, 'l', mailBase()), full.category_key, full.id);
     return jpg.length > 10000;
   } catch (e) {
     console.error('[holiday-mail] image check', e instanceof Error ? e.message : 'unknown');

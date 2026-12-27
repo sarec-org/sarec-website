@@ -6,8 +6,11 @@ import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import React from 'react';
 (globalThis as unknown as { React: typeof React }).React = React;
-import { planBand, bandTheme, placePortrait, PERSONAL_PIC, planPhotoText, greetFaces } from '@/lib/org/greetingArt';
-import { cleanCutout } from '@/lib/crm/portrait';
+import { PLAQUE, CENTER_SUBJECT } from '@/lib/org/greetingPlaque';
+import { planSign, signCandidates, signWidth, shortCompany, cleanAlpha, planPortrait, SIGN, PLAQUE_PIC } from '@/lib/org/greetingPlaqueArt';
+import { planBand, bandTheme, placePortrait, PERSONAL_PIC, planPhotoText, greetFaces, photoLayout, PHOTO, phraseInk, PHRASE_CONTRAST } from '@/lib/org/greetingArt';
+import { TEXT_BOTTOM, TEXT_BOTTOM_DEFAULT } from '@/lib/org/greetingTextBottom';
+import { cleanCutout, trimFurniture } from '@/lib/crm/portrait';
 import { renderGreeting, STYLES } from '@/lib/org/greetings';
 
 const base = { line: null, defaultLine: null, fallbackLine: '祝您节日快乐', logo: null };
@@ -104,6 +107,17 @@ const ok = (name: string) => { n++; console.log('✓', name); };
   assert.equal(Math.round(at.left + (250 + 75) * at.width / 600), PERSONAL_PIC.cx);
   ok('人像位置：脸宽 175、头顶 1040、脸中心对准');
 
+  // 7b2 大照片版人像放在底图文字下面（指令 169-3a）：头顶至少低 20、祝福语至少低 40；文字越低人像越小（不小于 78%）；没量过的模板按默认（最保守）
+  assert.ok(Object.keys(TEXT_BOTTOM).length >= 171);
+  for (const [id, tb] of Object.entries(TEXT_BOTTOM)) {
+    const l = photoLayout(id);
+    assert.ok(l.top >= tb + 20 && l.top >= PHOTO.top && l.phraseTop >= tb + 40 && l.faceW <= PHOTO.faceW && l.faceW >= Math.round(PHOTO.faceW * 0.78), id);
+  }
+  const unk = photoLayout('no-such-template');
+  assert.equal(unk.textBottom, TEXT_BOTTOM_DEFAULT); assert.ok(unk.top >= TEXT_BOTTOM_DEFAULT + 20);
+  assert.ok(Math.max(...Object.values(TEXT_BOTTOM)) <= TEXT_BOTTOM_DEFAULT, '默认要比量过的都低');
+  ok('大照片版：人像头顶比底图文字低 ≥20、祝福语低 ≥40（171 张逐张算）；没量过的模板用最保守的位置');
+
   // 7c 抠像清理：半透明的背景光圈、离开身体的小块去掉；人留下并裁到外框；没有人 / 脸不在人身上判不合格
   const W0 = 400, H0 = 500, raw = Buffer.alloc(W0 * H0 * 4);
   const setA = (x: number, y: number, a: number) => { const i = (y * W0 + x) * 4; raw[i] = 40; raw[i + 1] = 40; raw[i + 2] = 90; raw[i + 3] = a; };
@@ -121,6 +135,24 @@ const ok = (name: string) => { n++; console.log('✓', name); };
   assert.equal(await cleanCutout(empty, { x: 50, y: 50, w: 40, h: 40 }), null);
   ok('抠像清理：去掉半透明光圈和远处小块，裁到人；没有人 / 脸不在人身上判不合格');
 
+  // 7c2 家具边（指令 174）：下半身右边贴着一块直边方块 → 去掉，人和白袖口不动；身子慢慢变宽（衣摆、胳膊）不算家具
+  {
+    const w = 300, h = 600, px = Buffer.alloc(w * h * 4);
+    const put = (x: number, y: number, v: number) => { const i = (y * w + x) * 4; px[i] = v; px[i + 1] = v; px[i + 2] = v + 30; px[i + 3] = 255; };
+    for (let y = 50; y < 560; y++) for (let x = 60; x < 200 + Math.floor((y - 50) / 40); x++) put(x, y, 30); // 人，右边慢慢往外
+    for (let y = 400; y < 560; y++) for (let x = 200 + Math.floor((y - 50) / 40); x < 240; x++) put(x, y, 18); // 椅背：齐上沿、直外沿、到底
+    for (let y = 520; y < 528; y++) for (let x = 205; x < 214; x++) put(x, y, 200); // 白袖口从人身上伸出一点
+    const n = trimFurniture(px, w, h);
+    const A = (x: number, y: number) => px[(y * w + x) * 4 + 3];
+    assert.ok(n > 5000, `去掉 ${n}`);
+    assert.equal(A(235, 450), 0); assert.equal(A(230, 540), 0);
+    assert.equal(A(150, 450), 255); assert.equal(A(205, 300), 255); assert.equal(A(207, 524), 255, '白袖口留着');
+    const body = Buffer.alloc(w * h * 4);
+    for (let y = 50; y < 560; y++) for (let x = 60; x < 200 + Math.floor(Math.max(0, y - 380) / 3); x++) { const i = (y * w + x) * 4; body[i] = 30; body[i + 3] = 255; } // 衣摆慢慢变宽
+    assert.equal(trimFurniture(body, w, h), 0, '慢慢变宽不是家具');
+  }
+  ok('家具边：贴着下半身的直边方块去掉，人、白袖口不动；身子慢慢变宽不误删');
+
   // 8 出图：四种样式都是 1080×1620 PNG（不画「AI生成」）；大照片版没人像按个人版出、有人像出大照片
   const img = await solid(30, 60, 170);
   const big = await sharp(img).resize(1080, 1620).jpeg().toBuffer();
@@ -137,5 +169,63 @@ const ok = (name: string) => { n++; console.log('✓', name); };
   const personal = await renderGreeting({ image: big, style: 'personal', card, line: null, logo: null, portrait: null });
   assert.ok(noPic.equals(personal), '大照片版没人像 = 个人版');
   ok('四种样式（有 / 没人像）出图 1080×1620；大照片版没人像按个人版出');
+  // 指令 170：左侧祝福语对比度
+  {
+    const solid = (r: number, g: number, b: number) => sharp({ create: { width: 1080, height: 1620, channels: 3, background: { r, g, b } } }).jpeg().toBuffer();
+    const lay = photoLayout(null);
+    const cream = await solid(246, 232, 196); // 新婚一类：奶油底
+    const thC = await bandTheme(cream);
+    const pc = await phraseInk(cream, thC, lay);
+    assert.equal(thC.mode, 'light');
+    assert.ok(pc.contrast >= PHRASE_CONTRAST, `奶油底对比度 ${pc.contrast}`);
+    const dark = await solid(40, 20, 24);
+    const thD = await bandTheme(dark);
+    const pd = await phraseInk(dark, thD, lay);
+    assert.equal(pd.name, thD.name); assert.deepEqual(pd.shade, [0.66, 0.48]); // 够了就不动
+    const glare = await sharp(await solid(40, 30, 20)).composite([{ input: { create: { width: 320, height: 500, channels: 3, background: { r: 225, g: 205, b: 160 } } }, left: 50, top: lay.phraseTop + 20 }]).jpeg().toBuffer();
+    const thG = await bandTheme(glare);
+    const pg = await phraseInk(glare, thG, lay);
+    assert.equal(thG.mode, 'dark'); assert.equal(pg.name, thG.name);
+    assert.ok(pg.shade[0] > 0.66 && pg.contrast > (await phraseInk(glare, thG, lay)).contrast - 1e-9, '早安一类：暗罩加浓');
+    ok('大照片版左侧祝福语：浅底改深棕够 4.5；深底够了不动；深底亮处暗罩加浓');
+  }
+  // 指令 173：牌匾署名
+  {
+    const F = await greetFaces();
+    assert.equal(shortCompany('洛杉矶华人房地产投资与资产管理有限责任公司'), '洛杉矶华人房地产投资与资产管理');
+    assert.equal(shortCompany('Pacific Coast Realty Investment Group, Inc.'), 'Pacific Coast Realty Investment');
+    assert.equal(shortCompany('中美房地产商会'), null);
+    assert.deepEqual(signCandidates({ style: 'company', card: { name: null, company: null }, line: '中美房地产商会 敬贺', fallbackLine: '祝您节日快乐' })[0], ['中美房地产商会', '敬贺']);
+    assert.deepEqual(signCandidates({ style: 'personal', card: { name: '王东', company: '中美房地产商会' }, line: null, fallbackLine: 'x' }), [['中美房地产商会', '王东'], ['王东']]);
+    const cards = [
+      { name: '王东', company: '中美房地产商会' }, { name: '欧阳振华', company: '中美房地产商会' },
+      { name: '王东', company: '洛杉矶华人房地产投资与资产管理有限责任公司' }, { name: '王东', company: 'Pacific Coast Realty Investment Group, Inc.' },
+      { name: null, company: '中美房地产商会' }, { name: '王东', company: null }
+    ];
+    const byCat = new Map<string, Set<number>>();
+    for (const [id, p] of Object.entries(PLAQUE)) {
+      for (const [k, card] of Array.from(cards.entries())) for (const style of ['plain', 'company', 'personal'] as const) {
+        const r = planSign(F, { style, card, line: null, fallbackLine: '祝您节日快乐' }, p);
+        const w = signWidth(F, r.parts, r.size);
+        assert.ok(w <= (p.x1 - p.x0) * SIGN.fill + 0.5, `${id} ${style} 一行放得下（${w} > ${(p.x1 - p.x0) * SIGN.fill}）`);
+        assert.ok(r.size <= SIGN.size && (r.size >= SIGN.min || (!card.name && card.company!.length > 12)), `${id} ${style} 字号 ${r.size} 在 44–66（只有特别长的公司名、又没有姓名时才更小）`);
+        if (style === 'personal' && k === 0) { const s = byCat.get(p.cat) ?? new Set(); s.add(r.size); byCat.set(p.cat, s); }
+      }
+      // 人像：头顶不碰底图祝福语、牌匾压住腰
+      const pp = planPortrait(id, p, { w: 588, h: 737, face: { x: 292, y: 21, w: 158, h: 158 } });
+      const tb = TEXT_BOTTOM[id] ?? TEXT_BOTTOM_DEFAULT;
+      assert.ok(pp.at.top >= tb + PLAQUE_PIC.headGap, `${id} 头顶 ${pp.at.top} 离祝福语（${tb}）至少 40`);
+      assert.ok(pp.clipY > p.y0 && pp.clipY < p.y1, `${id} 压线在牌匾里`);
+      assert.ok(pp.at.top + pp.at.height >= p.y0 + (p.y1 - p.y0) * 0.3, `${id} 人像下沿伸进牌匾（不露腰缝）：${pp.at.top + pp.at.height} < ${p.y0}`);
+      assert.ok(pp.at.left + pp.at.width > 0 && pp.at.left < 1080, `${id} 人像在画面里`);
+    }
+    for (const [cat, sizes] of Array.from(byCat.entries())) assert.equal(sizes.size, 1, `${cat} 同一节日字号一致（${Array.from(sizes)}）`);
+    assert.equal(CENTER_SUBJECT.length, 20);
+    const ghost = await sharp({ create: { width: 4, height: 1, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+      .composite([{ input: Buffer.from([9, 9, 9, 30, 9, 9, 9, 59, 9, 9, 9, 60, 9, 9, 9, 255]), raw: { width: 4, height: 1, channels: 4 }, left: 0, top: 0 }]).png().toBuffer();
+    const a = (await sharp(await cleanAlpha(ghost)).raw().toBuffer()).filter((_, i) => i % 4 === 3);
+    assert.deepEqual(Array.from(a), [0, 0, 60, 255]);
+    ok('牌匾署名：171 张 × 6 种名片 × 3 样式都一行放得下（44–66，≤ 牌匾 86%）；同一节日字号一致；人像头顶离祝福语 ≥ 40、下沿伸进牌匾（不露腰缝）；透明度 < 60 归零');
+  }
   console.log(`\n全部通过 ${n} 项`);
 })().catch((e) => { console.error(e); process.exit(1); });

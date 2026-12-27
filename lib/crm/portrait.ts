@@ -114,6 +114,59 @@ function largest(mask: Uint8Array, w: number, h: number): { keep: Uint8Array; si
 }
 
 /**
+ * 去掉贴着人像下半身两边的家具边（指令 174：东哥右胯外侧一块深色方块，是椅背 / 柜子的边）。
+ * 认法：人像下半部，某一边的外沿突然往外跳一大截（4 行内 ≥ 图宽 2.5%），跳出去以后外沿笔直（每行最多偏 1px、总共不超过 4px）往下走一长段、一直到人像底部——
+ * 直边走完又齐齐地缩回去（或到了人像底）。人身上的轮廓不会这样，家具会。从跳之前的外沿往外的部分都抹掉；但从里面连着过来的亮色（白袖口、手）留着。
+ */
+export function trimFurniture(data: Buffer | Uint8Array, w: number, h: number): number {
+  const A = (x: number, y: number) => data[(y * w + x) * 4 + 3];
+  const lum = (x: number, y: number) => { const i = (y * w + x) * 4; return 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]; };
+  let bottom = -1;
+  for (let y = h - 1; y >= 0 && bottom < 0; y--) for (let x = 0; x < w; x++) if (A(x, y) >= 128) { bottom = y; break; }
+  if (bottom < 0) return 0;
+  const jump = Math.max(12, Math.round(w * 0.025)), run = Math.max(30, Math.round(h * 0.05));
+  let removed = 0;
+  for (const side of [1, -1] as const) {
+    // 每行最外面的不透明点（右边找最大 x，左边找最小 x，统一换成「往外是正」）
+    const edge = new Int32Array(h).fill(-1);
+    for (let y = 0; y <= bottom; y++) {
+      if (side === 1) { for (let x = w - 1; x >= 0; x--) if (A(x, y) >= 128) { edge[y] = x; break; } }
+      else { for (let x = 0; x < w; x++) if (A(x, y) >= 128) { edge[y] = w - 1 - x; break; } }
+    }
+    for (let y = Math.floor(h * 0.5); y + 4 + run <= bottom; y++) {
+      if (edge[y] < 0 || edge[y + 4] - edge[y] < jump) continue;
+      // 跳出去以后：外沿笔直，一直到人像底部附近
+      let s = y + 1;
+      while (s < y + 4 && edge[s] - edge[y] < jump) s++;
+      // 跳出去以后几行内站稳，取站稳后的外沿当直边的位置
+      const ref = edge[Math.min(bottom, s + 6)];
+      while (s < y + 10 && Math.abs(edge[s] - ref) > 2) s++;
+      let end = s;
+      while (end + 1 <= bottom && Math.abs(edge[end + 1] - edge[end]) <= 1 && Math.abs(edge[end + 1] - ref) <= 4) end++;
+      // 下面也是齐的：直边走完以后 12 行内外沿缩回去（家具底边）或者到了人像底
+      let closes = bottom - end <= 12;
+      for (let k = end + 1; k <= Math.min(bottom, end + 12) && !closes; k++) if (edge[k] < 0 || edge[k] <= edge[y] + 2) closes = true;
+      if (end - s + 1 < run || !closes) continue;
+      const cut = edge[y]; // 跳之前的外沿（往外是正）：从这里往外都是家具
+      for (let yy = y + 1; yy <= Math.min(bottom, end + 12); yy++) {
+        for (let k = cut + 1; k < w; k++) {
+          const x = side === 1 ? k : w - 1 - k;
+          const p = (yy * w + x) * 4 + 3;
+          if (!data[p]) continue;
+          // 从里面连着过来的亮色（白袖口、手）不动：左边一格是留着的、自己又够亮
+          const inner = side === 1 ? x - 1 : x + 1;
+          if (lum(x, yy) >= 60 && data[(yy * w + inner) * 4 + 3] >= 128 && (k === cut + 1 || lum(inner, yy) >= 60)) continue;
+          data[p] = k === cut + 1 ? Math.min(data[p], 128) : 0; // 边上留半透明一格，不起锯齿
+          removed++;
+        }
+      }
+      break;
+    }
+  }
+  return removed;
+}
+
+/**
  * 清理抠出来的图：
  *  1) 不透明度低于 48 的都当背景（rembg 会把背景里的光圈、反光留成半透明的影子）；
  *  2) 主体只从几乎不透明（≥200）的像素里找：先"腐蚀"（半径约图宽 0.6%）切断细线，只留最大的一块（人），再"膨胀"回去；
@@ -134,9 +187,11 @@ export async function cleanCutout(png: Buffer, face: Face): Promise<{ png: Buffe
   for (let p = 0; p < n; p++) grown[p] = grown[p] && mask[p] ? 1 : 0;
   const { keep, size } = largest(grown, w, h);
   if (size < n * 0.05) return null;
+  for (let p = 0; p < n; p++) if (!keep[p]) data[p * 4 + 3] = 0;
+  trimFurniture(data, w, h);
   let x0 = w, y0 = h, x1 = -1, y1 = -1;
   for (let p = 0; p < n; p++) {
-    if (!keep[p]) { data[p * 4 + 3] = 0; continue; }
+    if (data[p * 4 + 3] === 0) { keep[p] = 0; continue; }
     const x = p % w, y = (p - x) / w;
     if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
   }

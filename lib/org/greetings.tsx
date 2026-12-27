@@ -26,6 +26,7 @@ import { LARGE, fetchTemplateImage, getTemplate, imgUrl } from './posterTemplate
 import { dateLabel, daysBetween, festivalsAt, laToday, type FestivalAt } from './festivals';
 import { clean } from './posterRender';
 import { renderBand, renderPhoto, type Portrait } from './greetingArt';
+import { plaqueOf, renderPlaque } from './greetingPlaqueArt';
 import { fetchPortrait, portraitOf } from '@/lib/crm/portrait';
 import { getContactInfo } from '@/lib/crm/contactInfo';
 
@@ -174,13 +175,21 @@ async function fetchLogo(url: string | null, px: number): Promise<Buffer | null>
   }
 }
 
-export type GreetRenderInput = { image: Buffer; style: GreetStyle; card: GreetCard; line: string | null; logo: Buffer | null; portrait?: Portrait | null; categoryKey?: string | null };
+export type GreetRenderInput = { image: Buffer; style: GreetStyle; card: GreetCard; line: string | null; logo: Buffer | null; portrait?: Portrait | null; categoryKey?: string | null; templateId?: string | null };
 
 /** 出图（不查库）：底图、落款 → PNG。指令 167/168：整宽落款带、大字、不印职务、不画「AI生成」；有抠好的人像才出大照片版（排法见 greetingArt.tsx） */
 export function renderGreeting(o: GreetRenderInput): Promise<Buffer> {
+  // 指令 173：底图有牌匾 → 署名写在牌匾里（一行），不盖色带；大照片版 = 人像更大的个人版
+  if (o.templateId && plaqueOf(o.templateId)) {
+    const style = o.style === 'photo' ? 'personal' : o.style;
+    return renderPlaque({
+      image: o.image, templateId: o.templateId, style, card: { name: o.card.name, company: o.card.company },
+      line: o.line, fallbackLine: FALLBACK_LINE, portrait: style === 'personal' ? o.portrait ?? null : null, big: o.style === 'photo'
+    });
+  }
   if (o.style === 'photo' && o.portrait) {
     return renderPhoto({
-      image: o.image, categoryKey: o.categoryKey ?? null, line: o.line,
+      image: o.image, categoryKey: o.categoryKey ?? null, line: o.line, templateId: o.templateId ?? null,
       card: { name: o.card.name, company: o.card.company, phone: o.card.phone }, portrait: o.portrait, logo: o.logo
     });
   }
@@ -221,5 +230,5 @@ export async function greetingPng(contactId: string, tplId: string, styleRaw: st
     style === 'company' || style === 'photo' ? fetchLogo(card.logoUrl, 360) : Promise.resolve(null),
     usesPic ? loadPortrait(contactId) : Promise.resolve(null)
   ]);
-  return renderGreeting({ image, style, card, line, logo, portrait, categoryKey: tpl.category_key });
+  return renderGreeting({ image, style, card, line, logo, portrait, categoryKey: tpl.category_key, templateId: tpl.id });
 }
