@@ -88,7 +88,8 @@ export const companyOf = (c: string | null | undefined) => {
 const hasAll = (m: Metrics, s: string) => Array.from(s).every((ch) => /\s/.test(ch) || m.has(ch.codePointAt(0)!));
 
 export function signParts(o: SignInput2, F: Pick<Fonts2, 'mQ'>, shortCo = false): Part[] {
-  if (o.style === 'plain') return [];
+  // 回归 R188-1：小程序「只署名」（plain）框里写着「落款（可以改）」、默认填名片落款 → 照框里那句写一行；框空着才不落款
+  if (o.style === 'plain' && !o.line) return [];
   const name = o.card.name ? tidy(o.card.name) || null : null;
   let co = companyOf(o.card.company);
   if (co && shortCo) co = shortCompany(co) ?? co;
@@ -100,8 +101,15 @@ export function signParts(o: SignInput2, F: Pick<Fonts2, 'mQ'>, shortCo = false)
     const i = t.lastIndexOf(' ');
     if (i <= 0) return [{ t, kind: 'co', brush: false }];
     let head = t.slice(0, i);
-    if (shortCo) head = shortCompany(head) ?? head;
     const last = t.slice(i + 1);
+    // 「公司 姓名 敬贺」（名片默认落款）：拆成公司（楷体）＋ 姓名、敬贺（毛笔），和公司版、个人版一个样子
+    const j = head.lastIndexOf(' ');
+    if (last === '敬贺' && j > 0) {
+      let co2 = head.slice(0, j);
+      if (shortCo) co2 = shortCompany(co2) ?? co2;
+      return [{ t: co2, kind: 'co', brush: false }, nm(head.slice(j + 1)), JH];
+    }
+    if (shortCo) head = shortCompany(head) ?? head;
     return [{ t: head, kind: 'co', brush: false }, last === '敬贺' ? JH : nm(last)];
   }
   if (o.style === 'company') {

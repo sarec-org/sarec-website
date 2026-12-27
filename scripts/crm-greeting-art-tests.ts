@@ -242,7 +242,15 @@ const ok = (name: string) => { n++; console.log('✓', name); };
     ];
     for (const card of cards) for (const style of ['plain', 'company', 'personal'] as const) {
       const r = planSign2(F, { style, card, line: null });
-      if (style === 'plain') { assert.equal(r.parts.length, 0, '纯祝福不落款'); continue; }
+      if (style === 'plain') {
+        assert.equal(r.parts.length, 0, '只署名框空着：不落款');
+        // 回归 R188-1：只署名框里有落款（默认＝名片落款）就照写一行，不丢字
+        const def = [companyOf(card.company), card.name, '敬贺'].filter(Boolean).join(' ');
+        const q = planSign2(F, { style, card, line: def });
+        assert.ok(q.parts.length >= 1 && q.width <= SIGN2.maxW + 0.5, `只署名「${def}」一行放得下`);
+        if (!q.dropped) assert.equal(q.parts.map((x) => x.t).join(' ').replace(/\s+/g, ''), (q.short ? q.parts.map((x) => x.t).join(' ') : def).replace(/\s+/g, ''));
+        continue;
+      }
       assert.ok(r.width <= SIGN2.maxW + 0.5, `${card.company} ${style} 总宽 ${r.width} ≤ 1000`);
       assert.equal(Math.round(lineWidth(F, r.parts, r.k, r.spacing, r.line, r.clamp)), Math.round(r.width));
       if (r.parts.length > 1 || !r.needShort) for (const x of r.parts) assert.ok(pxOf(x, r.k, r.clamp) >= SIGN2.minPx - 0.01, `${x.t} 字号 ≥ 24`);
