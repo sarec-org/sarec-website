@@ -106,7 +106,8 @@ export function effLine(o: SignInput2): string | null {
     const d = tidy(dl);
     // 回归 R188-11：小程序截的是名片原文（没理过空格、连字符），比对时去掉所有空白再比
     const sq = (x: string) => x.replace(/\s+/g, '');
-    const cut = dl.length > LINE_CAP && o.line!.trim().length >= LINE_CAP - 5 && sq(dl).startsWith(sq(o.line!));
+    // 回归 R188-18：只认「和小程序截出来的前 30 个字一模一样」（去空白比）；会员自己删短的不算
+    const cut = dl.trim().length > LINE_CAP && sq(o.line!) === sq(dl.trim().slice(0, LINE_CAP));
     if (line === d || cut) return null;
   }
   return line || null;

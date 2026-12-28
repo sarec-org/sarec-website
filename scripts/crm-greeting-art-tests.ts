@@ -285,6 +285,8 @@ const ok = (name: string) => { n++; console.log('✓', name); };
       { const card = { name: 'David Wang', company: 'Sino -American  Real Estate Chamber of Commerce' };
         const raw = `${card.company} ${card.name} 敬贺`.trim().slice(0, 30).trim();
         assert.equal(JSON.stringify(planSign2(F, { style: 'plain', card, line: raw })), JSON.stringify(planSign2(F, { style: 'plain', card, line: null })), '怪空格的长默认落款截 30 字也按没传'); }
+      { const card = { name: 'Christopher Alexander Richardson', company: 'Pacific Coast Luxury Realty & Investment Group' };
+        assert.equal(P(card, 'Pacific Coast Luxury Realty'), 'co:Pacific Coast Luxury Realty', '会员删短的公司名照写（R188-18）'); }
       { const long = 'Maximilian Alexander Montgomery-Richardson Featherstonehaugh III';
         const q = planSign2(F, { style: 'plain', card: { name: long, company: null }, line: null });
         assert.ok(q.parts.every((x) => pxOf(x, q.k, q.clamp) >= SIGN2.minPx - 0.01), `极长名字不缩到 24 以下：${q.parts.map((x) => x.t + '@' + pxOf(x, q.k, q.clamp))}`); }
