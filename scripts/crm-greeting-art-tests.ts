@@ -282,6 +282,9 @@ const ok = (name: string) => { n++; console.log('✓', name); };
       assert.equal(P({ name: '王东', company: null }, '王东敬贺'), 'name:王东|jh:敬贺', '名字后面不带空格也认');
       assert.equal(P({ name: '王东', company: null }, '中美商会 王东敬贺'), 'co:中美商会|name:王东|jh:敬贺');
       assert.equal(P({ name: '王东', company: null }, '新年快乐！'), 'co:新年快乐！', '没客套词的标点原样');
+      { const card = { name: 'David Wang', company: 'Sino -American  Real Estate Chamber of Commerce' };
+        const raw = `${card.company} ${card.name} 敬贺`.trim().slice(0, 30).trim();
+        assert.equal(JSON.stringify(planSign2(F, { style: 'plain', card, line: raw })), JSON.stringify(planSign2(F, { style: 'plain', card, line: null })), '怪空格的长默认落款截 30 字也按没传'); }
       { const long = 'Maximilian Alexander Montgomery-Richardson Featherstonehaugh III';
         const q = planSign2(F, { style: 'plain', card: { name: long, company: null }, line: null });
         assert.ok(q.parts.every((x) => pxOf(x, q.k, q.clamp) >= SIGN2.minPx - 0.01), `极长名字不缩到 24 以下：${q.parts.map((x) => x.t + '@' + pxOf(x, q.k, q.clamp))}`); }
