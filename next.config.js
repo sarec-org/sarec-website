@@ -17,9 +17,12 @@ const nextConfig = {
       // 1.7.0 模板海报成品图：出图用的中文字体（SIL OFL）
       '/api/v1/org/events/**': ['./lib/org/fonts/*'],
       // 1.7.0 节日祝福成品图：同一个字体
-      '/api/v1/greetings/**': ['./lib/org/fonts/*'],
+      '/api/v1/greetings/**': ['./lib/org/fonts/*', './lib/org/greetfonts/*', './lib/org/greetbase/*'],
       // 指令 171 节日祝福邮件的祝福图：同一个字体 ＋ 商会徽章
-      '/api/v1/holiday-mail/**': ['./lib/org/fonts/*'],
+      '/api/v1/holiday-mail/**': ['./lib/org/fonts/*', './lib/org/greetfonts/*', './lib/org/greetbase/*'],
+      // 指令 188：定时任务、后台发信前也要先出一张祝福图核对（同一段出图代码）
+      '/api/cron/holiday-mail': ['./lib/org/fonts/*', './lib/org/greetfonts/*', './lib/org/greetbase/*'],
+      '/api/v1/staff/holiday-mail': ['./lib/org/fonts/*', './lib/org/greetfonts/*', './lib/org/greetbase/*'],
       // 指令 133 周五会嘉宾海报（后台出图）：中文字体＋商会 logo
       '/api/v1/staff/events/*/guest-poster': ['./lib/org/fonts/*'],
       '/api/v1/cards/**': ['./node_modules/.pnpm/@sparticuz+chromium@*/node_modules/@sparticuz/chromium/bin/**'],

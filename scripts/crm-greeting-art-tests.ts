@@ -227,5 +227,115 @@ const ok = (name: string) => { n++; console.log('✓', name); };
     assert.deepEqual(Array.from(a), [0, 0, 60, 255]);
     ok('牌匾署名：171 张 × 6 种名片 × 3 样式都一行放得下（44–66，≤ 牌匾 86%）；同一节日字号一致；人像头顶离祝福语 ≥ 40、下沿伸进牌匾（不露腰缝）；透明度 < 60 归零');
   }
+  {
+    // 指令 188 新落款：去牌匾底图、一行淡金落款、人像放大渐隐
+    const { signFonts, planSign2, lineWidth, cleanBase, planPortrait2, PIC2, SIGN2, companyOf, renderSignProbe, pxOf, PIC2_ADJ } = await import('@/lib/org/greetingSignArt');
+    const { GREET_BASE } = await import('@/lib/org/greetingBase');
+    const F = await signFonts();
+    const cards = [
+      { name: '王东', company: '中美房地产商会' }, { name: '王东', company: 'Sino -American Real Estate Chamber' },
+      { name: '欧阳振华', company: '洛杉矶中美建筑设计工程有限公司' }, { name: 'Rocco Xue', company: null },
+      { name: null, company: 'Exchange Resources Holding Group' }, { name: '歐陽振華', company: '洛杉磯中美建築設計工程有限公司' },
+      { name: '张伟', company: '个人' }, { name: '张伟', company: '自由职业' },
+      { name: 'Alexander Montgomery-Richardson', company: 'Pacific Rim International Real Estate Investment Holdings Corporation' },
+      { name: null, company: '广东省深圳市南山区前海深港现代服务业合作区国际房地产投资开发集团有限公司' }
+    ];
+    for (const card of cards) for (const style of ['plain', 'company', 'personal'] as const) {
+      const r = planSign2(F, { style, card, line: null });
+      if (style === 'plain') {
+        // 回归 R188-1：小程序框里没改就不传 line → 只署名照名片落款（公司楷体 + 姓名、敬贺毛笔），和个人版一个样子
+        const co0 = companyOf(card.company);
+        assert.ok(r.parts.length >= 1 && r.width <= SIGN2.maxW + 0.5, `只署名（没传 line）有落款、一行放得下：${card.name} ${card.company}`);
+        if (!r.dropped) assert.equal(r.parts.map((x) => x.t).join('|'), [r.short ? r.parts.find((x) => x.kind === 'co')?.t : co0, card.name, '敬贺'].filter(Boolean).join('|'));
+        // 原样重打的默认落款、被小程序截到 30 字的默认落款：和没传一样
+        const def = [card.company, card.name].filter(Boolean).join(' ') + ' 敬贺';
+        const same = (l: string) => assert.equal(JSON.stringify(planSign2(F, { style, card, line: l })), JSON.stringify(r), `「${l}」按没传处理`);
+        same(def);
+        if (def.length > 30) same(def.slice(0, 30).trim());
+        continue;
+      }
+      assert.ok(r.width <= SIGN2.maxW + 0.5, `${card.company} ${style} 总宽 ${r.width} ≤ 1000`);
+      assert.equal(Math.round(lineWidth(F, r.parts, r.k, r.spacing, r.line, r.clamp)), Math.round(r.width));
+      if (r.parts.length > 1 || !r.needShort) for (const x of r.parts) assert.ok(pxOf(x, r.k, r.clamp) >= SIGN2.minPx - 0.01, `${x.t} 字号 ≥ 24`);
+      const co = companyOf(card.company);
+      if (r.dropped) assert.equal(r.parts.length, 1, '去掉一段后只剩一段');
+      if (r.dropped) assert.equal(r.parts[0].kind, style === 'company' ? (co ? 'co' : 'name') : 'name', `${style} 放不下：公司版只写公司、个人版只写姓名`);
+      else if (co) {
+        const c = r.parts.find((x) => x.kind === 'co');
+        assert.ok(c && co.startsWith(c.t.slice(0, 2)), `${style} 公司名不丢：${co}`);
+        if (!r.needShort) assert.ok(SIGN2.co * r.k >= SIGN2.coMin - 0.01, `公司名最小 34（${SIGN2.co * r.k}）`);
+      } else assert.ok(!r.parts.some((x) => x.kind === 'co'), `「${card.company}」当没填公司`);
+      if (style === 'company') assert.ok(r.parts.length >= 2 || r.parts[0]?.kind !== 'jh', '公司版不只剩「敬贺」');
+      for (const x of r.parts) if (x.kind === 'name') assert.equal(x.brush, /^[\u4e00-\u9fa5]+$/.test(x.t) && !/[歐陽華]/.test(x.t), `${x.t} 毛笔字缺字整名用楷体`);
+    }
+    {
+      const P = (card: { name: string | null; company: string | null }, line: string) => planSign2(F, { style: 'plain', card, line }).parts.map((x) => `${x.kind}:${x.t}`).join('|');
+      assert.equal(P({ name: 'Kevin Li', company: 'X' }, 'SAREC Realty Inc. Kevin Li 敬贺'), 'co:SAREC Realty Inc.|name:Kevin Li|jh:敬贺', '英文名整段不拆');
+      assert.equal(P({ name: 'Kevin Li', company: 'X' }, 'Happy New Year'), 'co:Happy New Year', '整句祝福不拆最后一个词');
+      assert.equal(P({ name: '李明', company: null }, '李明 敬贺'), 'name:李明|jh:敬贺', '只有名字的落款名字用毛笔');
+      assert.equal(P({ name: '张伟', company: '个人' }, '恒信地产 张伟 敬贺'), 'co:恒信地产|name:张伟|jh:敬贺');
+      assert.equal(P({ name: '王东', company: null }, '王东 恭贺'), 'name:王东|jh:恭贺', '恭贺也当敬贺');
+      assert.equal(P({ name: '王东', company: null }, '王东 李娜 敬贺'), 'co:王东 李娜|jh:敬贺', '认不出名字就整句一个字号');
+      assert.equal(P({ name: '鍾耀華', company: null }, '中美房地產商會 鍾耀華 敬賀'), 'co:中美房地產商會|name:鍾耀華|jh:敬賀', '繁体敬賀');
+      assert.equal(P({ name: '王东', company: null }, '新年快乐 万事如意'), 'co:新年快乐 万事如意', '整句祝福不拆');
+      assert.equal(P({ name: '王东', company: null }, '王东 敬贺！'), 'name:王东|jh:敬贺！', '结尾标点跟着敬贺');
+      assert.equal(P({ name: '王东', company: null }, '王东敬贺'), 'name:王东|jh:敬贺', '名字后面不带空格也认');
+      assert.equal(P({ name: '王东', company: null }, '中美商会 王东敬贺'), 'co:中美商会|name:王东|jh:敬贺');
+      assert.equal(P({ name: '王东', company: null }, '新年快乐！'), 'co:新年快乐！', '没客套词的标点原样');
+      { const card = { name: 'David Wang', company: 'Sino -American  Real Estate Chamber of Commerce' };
+        const raw = `${card.company} ${card.name} 敬贺`.trim().slice(0, 30).trim();
+        assert.equal(JSON.stringify(planSign2(F, { style: 'plain', card, line: raw })), JSON.stringify(planSign2(F, { style: 'plain', card, line: null })), '怪空格的长默认落款截 30 字也按没传'); }
+      { const card = { name: 'Christopher Alexander Richardson', company: 'Pacific Coast Luxury Realty & Investment Group' };
+        assert.equal(P(card, 'Pacific Coast Luxury Realty'), 'co:Pacific Coast Luxury Realty', '会员删短的公司名照写（R188-18）'); }
+      { const long = 'Maximilian Alexander Montgomery-Richardson Featherstonehaugh III';
+        const q = planSign2(F, { style: 'plain', card: { name: long, company: null }, line: null });
+        assert.ok(q.parts.every((x) => pxOf(x, q.k, q.clamp) >= SIGN2.minPx - 0.01), `极长名字不缩到 24 以下：${q.parts.map((x) => x.t + '@' + pxOf(x, q.k, q.clamp))}`); }
+      assert.equal(planSign2(F, { style: 'plain', card: { name: '张伟', company: '个人' }, line: null }).parts.map((x) => x.t).join('|'), '张伟|敬贺', '「个人」不当公司印');
+    }
+    // 指令 189-2：真出图量每段字的墨迹——同一段放在落款条里和单独排出来一样宽（没被切），整条在画面里、段和段不重叠；
+    // 指令 189-1：毛笔字（姓名、敬贺）和楷体公司名上下中心差 ≤ 4px
+    const inkBox = async (png: Buffer) => {
+      const { data, info } = await sharp(png).greyscale().raw().toBuffer({ resolveWithObject: true });
+      let x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1;
+      for (let yy = 0; yy < info.height; yy++) for (let xx = 0; xx < info.width; xx++) if (data[(yy * info.width + xx) * info.channels] > 100) { x0 = Math.min(x0, xx); x1 = Math.max(x1, xx); y0 = Math.min(y0, yy); y1 = Math.max(y1, yy); }
+      return { x0, x1, w: x1 - x0 + 1, cy: (y0 + y1) / 2 };
+    };
+    let probed = 0;
+    for (const card of [...cards, { name: '李明华', company: '中美房地产商会' }]) for (const style of ['company', 'personal'] as const) {
+      const r = planSign2(F, { style, card, line: null });
+      const boxes = [];
+      for (let i = 0; i < r.parts.length; i++) {
+        const inRow = await inkBox(await renderSignProbe(r, i));
+        const alone = await inkBox(await renderSignProbe({ ...r, parts: [r.parts[i]] }, 0));
+        const tag = `${style}「${r.parts[i].t}」`;
+        assert.ok(Math.abs(inRow.w - alone.w) <= 2, `${tag} 没被切：条里 ${inRow.w} / 单独 ${alone.w}`);
+        assert.ok(inRow.x0 >= 2 && inRow.x1 <= 1077, `${tag} 在画面里 ${inRow.x0}–${inRow.x1}`);
+        boxes.push(inRow); probed++;
+      }
+      for (let i = 1; i < boxes.length; i++) assert.ok(boxes[i].x0 > boxes[i - 1].x1, `${style} 第 ${i} 段和前一段不重叠`);
+      const co = r.parts.findIndex((x) => x.kind === 'co' && /[\u4e00-\u9fa5]/.test(x.t));
+      if (co >= 0) for (let i = 0; i < r.parts.length; i++) if (r.parts[i].brush) assert.ok(Math.abs(boxes[i].cy - boxes[co].cy) <= 4, `${style}「${r.parts[i].t}」和公司名上下居中（差 ${boxes[i].cy - boxes[co].cy}）`);
+    }
+    assert.equal(companyOf('个人'), null); assert.equal(companyOf('自由职业者'), null); assert.equal(companyOf('Sino -American'), 'Sino-American');
+    // 新底图：原底图对得上才换，对不上（模板换过图）返回 null
+    const id = Object.keys(GREET_BASE)[0];
+    assert.equal(await cleanBase(id, Buffer.from('not the original')), null);
+    assert.equal(await cleanBase('00000000-0000-0000-0000-000000000000', Buffer.from('x')), null);
+    // 人像：头顶在祝福语下 ≥ 95、不高于 700；下沿过渐隐线
+    for (const tid of Object.keys(GREET_BASE)) for (const big of [false, true]) {
+      const at = planPortrait2(tid, { w: 588, h: 737, face: { x: 292, y: 21, w: 158, h: 158 } }, big);
+      const tb = TEXT_BOTTOM[tid] ?? TEXT_BOTTOM_DEFAULT;
+      assert.ok(at.top >= Math.max(PIC2.topMin, tb + PIC2.headGap), `${tid} 头顶 ${at.top}`);
+      assert.ok(at.top + at.height >= PIC2.fadeTo, `${tid} 人像下沿过 1430`);
+      const short = planPortrait2(tid, { w: 300, h: 200, face: { x: 100, y: 10, w: 100, h: 100 } }, big);
+      assert.ok(short.top + short.height >= PIC2.fadeTo, `${tid} 短人像往下放，不露切口`);
+    }
+    // 指令 189-3：逐张挪 / 缩人像，最小缩到样张的 85%，只给有新底图的模板
+    for (const [tid, v] of Object.entries(PIC2_ADJ)) {
+      assert.ok(GREET_BASE[tid], `${tid} 有新底图`);
+      for (const adj of [v.personal, v.big]) if (adj) assert.ok((adj.scale ?? 1) >= 0.85 && (adj.cx == null || (adj.cx >= 0 && adj.cx <= 1080)), `${tid} 人像缩放 ≥ 85%、位置在画面里`);
+    }
+    ok(`新落款（指令 188/189）：真出图量 ${probed} 段字没被切、在画面里、不重叠、毛笔字和公司名上下居中；${Object.keys(GREET_BASE).length} 张新底图 × 10 种名片 × 3 样式一行 ≤ 1000、公司名不丢、个人/自由职业当没公司、缺字整名楷体、只署名照名片落款（截过的默认落款同没传）；底图对不上不换；人像头顶和下沿`);
+  }
   console.log(`\n全部通过 ${n} 项`);
 })().catch((e) => { console.error(e); process.exit(1); });

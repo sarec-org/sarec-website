@@ -27,6 +27,7 @@ import { dateLabel, daysBetween, festivalsAt, laToday, type FestivalAt } from '.
 import { clean } from './posterRender';
 import { renderBand, renderPhoto, type Portrait } from './greetingArt';
 import { plaqueOf, renderPlaque } from './greetingPlaqueArt';
+import { cleanBase, renderSign2 } from './greetingSignArt';
 import { fetchPortrait, portraitOf } from '@/lib/crm/portrait';
 import { getContactInfo } from '@/lib/crm/contactInfo';
 
@@ -178,7 +179,16 @@ async function fetchLogo(url: string | null, px: number): Promise<Buffer | null>
 export type GreetRenderInput = { image: Buffer; style: GreetStyle; card: GreetCard; line: string | null; logo: Buffer | null; portrait?: Portrait | null; categoryKey?: string | null; templateId?: string | null };
 
 /** 出图（不查库）：底图、落款 → PNG。指令 167/168：整宽落款带、大字、不印职务、不画「AI生成」；有抠好的人像才出大照片版（排法见 greetingArt.tsx） */
-export function renderGreeting(o: GreetRenderInput): Promise<Buffer> {
+export async function renderGreeting(o: GreetRenderInput): Promise<Buffer> {
+  // 指令 188：有去牌匾的新底图（原底图对得上）→ 新落款：压暗 ＋ 一行淡金落款，人像放大渐隐；纯祝福不落款
+  const nb = o.templateId ? await cleanBase(o.templateId, o.image) : null;
+  if (nb && o.templateId) {
+    const style = o.style === 'photo' ? 'personal' : o.style;
+    return renderSign2({
+      image: nb.img, b: nb.b, templateId: o.templateId, style, card: { name: o.card.name, company: o.card.company },
+      line: o.line, portrait: style === 'personal' ? o.portrait ?? null : null, big: o.style === 'photo'
+    });
+  }
   // 指令 173：底图有牌匾 → 署名写在牌匾里（一行），不盖色带；大照片版 = 人像更大的个人版
   if (o.templateId && plaqueOf(o.templateId)) {
     const style = o.style === 'photo' ? 'personal' : o.style;
