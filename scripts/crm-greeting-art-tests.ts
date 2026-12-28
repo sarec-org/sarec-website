@@ -285,6 +285,13 @@ const ok = (name: string) => { n++; console.log('✓', name); };
       { const card = { name: 'David Wang', company: 'Sino -American  Real Estate Chamber of Commerce' };
         const raw = `${card.company} ${card.name} 敬贺`.trim().slice(0, 30).trim();
         assert.equal(JSON.stringify(planSign2(F, { style: 'plain', card, line: raw })), JSON.stringify(planSign2(F, { style: 'plain', card, line: null })), '怪空格的长默认落款截 30 字也按没传'); }
+      { // 回归 R188-17：没公司的长名字，敬贺也不小于 24；姓名一段都放不下时不再拖着敬贺
+        for (const nmx of ['Bartholomew Alexander Montgomery-Richardson', '欧阳振华欧阳振华欧阳振华欧阳振华欧阳振华欧阳振华欧阳振华', '欧'.repeat(38)]) {
+          const q = planSign2(F, { style: 'plain', card: { name: nmx, company: null }, line: null });
+          const fits = q.parts.every((x) => pxOf(x, q.k, q.clamp) >= SIGN2.minPx - 0.01);
+          assert.ok(fits || (q.parts.length === 1 && q.parts[0].kind === 'name'), `${nmx.length} 字名字：${q.parts.map((x) => x.t.slice(0, 6) + '@' + pxOf(x, q.k, q.clamp))}`);
+        } }
+      assert.equal(planSign2(F, { style: 'plain', card: { name: '王东', company: null }, line: '王东 敬贺!' }).parts.map((x) => `${x.t}:${x.brush}`).join('|'), '王东:true|敬贺!:true', '半角标点不把敬贺拖成楷体（R188-19）');
       { const card = { name: 'Christopher Alexander Richardson', company: 'Pacific Coast Luxury Realty & Investment Group' };
         assert.equal(P(card, 'Pacific Coast Luxury Realty'), 'co:Pacific Coast Luxury Realty', '会员删短的公司名照写（R188-18）'); }
       { const long = 'Maximilian Alexander Montgomery-Richardson Featherstonehaugh III';

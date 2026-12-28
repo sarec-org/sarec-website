@@ -138,9 +138,9 @@ export function signParts(o: SignInput2, F: Pick<Fonts2, 'mQ'>, shortCo = false)
     const m = head.match(CLOSING);
     if (m) {
       const w = m[2] + punct;
-      if (!m[1]) return [{ t: w, kind: 'jh', brush: brush(w) }];
+      if (!m[1]) return [{ t: w, kind: 'jh', brush: brush(m[2]) }];
       head = m[1].trim();
-      tail = [{ t: w, kind: 'jh', brush: brush(w) }];
+      tail = [{ t: w, kind: 'jh', brush: brush(m[2]) }];   // 回归 R188-19：毛笔看客套词本身，结尾半角标点不拖成楷体
     } else if (punct) head = line;
     if (name && head === name) return [nm(name), ...tail];
     if (name && head.endsWith(' ' + name)) return [coP(head.slice(0, -name.length - 1).trim()), nm(name), ...tail];
@@ -197,13 +197,14 @@ export function planSign2(F: Fonts2, o0: SignInput2): SignPlan {
   const none = { k: 1, clamp: false, spacing: null, line: SIGN2.line, width: 0, short: false, dropped: false, needShort: false };
   if (!full.length) return { parts: [], ...none };
   const hasCo = full.some((p) => p.kind === 'co');
-  const a = fit(F, full, hasCo ? SIGN2.coMin / SIGN2.co : SIGN2.minPx / SIGN2.name);
+  // 回归 R188-17：没公司时按最小的那段（敬贺 78）定下限，敬贺不缩到 24 以下
+  const a = fit(F, full, hasCo ? SIGN2.coMin / SIGN2.co : SIGN2.minPx / Math.min(...full.map(sizeOf)));
   if (a) return { ...none, ...a };
   const sh = signParts(o, F, true);
   const changed = sh.map((p) => p.t).join('|') !== full.map((p) => p.t).join('|');
   const parts = changed ? sh : full;
   if (changed) {
-    const b = fit(F, sh, hasCo ? SIGN2.coMin / SIGN2.co : SIGN2.minPx / SIGN2.name);
+    const b = fit(F, sh, hasCo ? SIGN2.coMin / SIGN2.co : SIGN2.minPx / Math.min(...sh.map(sizeOf)));
     if (b) return { ...none, ...b, short: true };
   }
   // 各自缩到 24（k 一直降到最大的字也到 24）
@@ -223,6 +224,8 @@ export function planSign2(F: Fonts2, o0: SignInput2): SignPlan {
   }
   if (d) return { ...none, ...d, short: changed, dropped: one.length < parts.length, needShort: true };
   // 一段 24 号还放不下（几乎不会：中文约 38 字、英文约 70 字）：再往下缩，不切字
+  // 回归 R188-17：到这一步还剩「姓名 敬贺」两段 → 只留姓名再缩
+  if (one.length > 1 && one.some((p) => p.kind === 'name')) one.splice(0, one.length, ...one.filter((p) => p.kind === 'name'));
   let k = SIGN2.minPx / Math.max(...one.map(sizeOf));
   while (k > 0.05 && lineWidth(F, one, k, 1, SIGN2.lineShort) > SIGN2.maxW) k = Math.round((k - 0.01) * 100) / 100;
   return { ...none, parts: one, k, spacing: 1, line: SIGN2.lineShort, width: lineWidth(F, one, k, 1, SIGN2.lineShort), short: changed, dropped: one.length < parts.length, needShort: true };
@@ -324,7 +327,7 @@ type Ink = { dark: boolean; darkInk: string; lineC: string; lineC0: string };
 /** 落款一行。mode：shadow 投影层 / gold 字层 / probe 测试用（只把第 visible 段画成白字，其余透明，不画细线） */
 function signRow(plan: SignPlan, y: number, ink: Ink, mode: 'shadow' | 'gold' | 'probe', visible = -1) {
   const plainStyle = (p: Part) => ({
-    flexShrink: 0, fontFamily: p.brush ? 'MaShanZheng' : 'LXGWWenKai', fontSize: pxOf(p, plan.k, plan.clamp), lineHeight: 1.3, whiteSpace: 'nowrap' as const,
+    flexShrink: 0, fontFamily: p.brush ? 'MaShanZheng, LXGWWenKai' : 'LXGWWenKai', fontSize: pxOf(p, plan.k, plan.clamp), lineHeight: 1.3, whiteSpace: 'nowrap' as const,
     letterSpacing: plan.spacing ?? spacingOf(p), paddingRight: p.kind === 'co' ? 0 : SIGN2.namePad,
     // 毛笔字往下挪，和楷体公司名上下居中（指令 189-1）
     ...(p.brush ? { position: 'relative' as const, top: Math.round(pxOf(p, plan.k, plan.clamp) * SIGN2.brushDy) } : {})
