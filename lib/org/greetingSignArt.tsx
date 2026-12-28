@@ -96,6 +96,7 @@ const cardLine = (c: SignInput2['card']) => {
 const LINE_CAP = 30;
 /** 落款结尾的客套词：前面有空格、在句尾才算 */
 const CLOSING = /^(?:(.*)\s)?(敬贺|敬賀|恭贺|恭賀|敬上|拜年|谨贺|謹賀|贺|賀)$/;
+const CLOSING_GLUED = /^(.+?)(敬贺|敬賀|恭贺|恭賀|敬上|拜年|谨贺|謹賀)$/;
 
 /** 回归 R188-1/6：小程序框里没改（还是名片默认落款）时不传 line；被截到 30 字的默认落款、原样重打的默认落款也按没传 → 照名片排 */
 export function effLine(o: SignInput2): string | null {
@@ -120,15 +121,23 @@ export function signParts(o: SignInput2, F: Pick<Fonts2, 'mQ'>, shortCo = false)
   if (line) {
     // 会员自己写的（回归 R188-10）：末尾「敬贺／敬賀／恭贺／敬上／拜年…」单拎出来用毛笔；姓名只认名片上的名字（在句尾、英文整段不拆），
     // 认不出就整句一个字号（楷体），不猜哪个词是名字
+    // 回归 R188-16：结尾的标点（「敬贺！」「敬贺。」）跟着客套词走；名片名字后面不带空格直接接客套词（「王东敬贺」）也认
     let head = line;
     let tail: Part[] = [];
+    const pm = head.match(/^(.*?)([！!。.，,~～…]+)$/);
+    const punct = pm ? pm[2] : '';
+    if (pm) head = pm[1].trim();
+    if (name) {
+      const g = head.match(CLOSING_GLUED);
+      if (g && (g[1] === name || g[1].endsWith(' ' + name))) head = `${g[1]} ${g[2]}`;
+    }
     const m = head.match(CLOSING);
     if (m) {
-      const w = m[2];
+      const w = m[2] + punct;
       if (!m[1]) return [{ t: w, kind: 'jh', brush: brush(w) }];
       head = m[1].trim();
       tail = [{ t: w, kind: 'jh', brush: brush(w) }];
-    }
+    } else if (punct) head = line;
     if (name && head === name) return [nm(name), ...tail];
     if (name && head.endsWith(' ' + name)) return [coP(head.slice(0, -name.length - 1).trim()), nm(name), ...tail];
     return [coP(head), ...tail];
@@ -201,7 +210,13 @@ export function planSign2(F: Fonts2, o0: SignInput2): SignPlan {
   // 只署名照名片落款时（公司＋姓名＋敬贺）去掉公司、留「姓名 敬贺」（回归 R188-12）
   const keep = parts.length > 1 ? parts.filter((p) => (o.style === 'company' || o.line ? p.kind === 'co' : p.kind === 'name' || (o.style === 'plain' && p.kind === 'jh'))) : parts;
   const one = keep.length ? keep : parts.slice(0, 1);
-  const d = fit(F, one, SIGN2.minPx / Math.max(...one.map(sizeOf)), true);
+  let d = fit(F, one, SIGN2.minPx / Math.max(...one.map(sizeOf)), true);
+  // 回归 R188-15：「姓名 敬贺」24 号也放不下（极长英文名）→ 只留姓名，别让两段都缩到 24 以下
+  if (!d && one.length > 1 && one.some((p) => p.kind === 'name')) {
+    const nameOnly = one.filter((p) => p.kind === 'name');
+    const d2 = fit(F, nameOnly, SIGN2.minPx / Math.max(...nameOnly.map(sizeOf)), true);
+    if (d2) { one.splice(0, one.length, ...nameOnly); d = d2; }
+  }
   if (d) return { ...none, ...d, short: changed, dropped: one.length < parts.length, needShort: true };
   // 一段 24 号还放不下（几乎不会：中文约 38 字、英文约 70 字）：再往下缩，不切字
   let k = SIGN2.minPx / Math.max(...one.map(sizeOf));

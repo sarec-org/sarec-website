@@ -278,6 +278,13 @@ const ok = (name: string) => { n++; console.log('✓', name); };
       assert.equal(P({ name: '王东', company: null }, '王东 李娜 敬贺'), 'co:王东 李娜|jh:敬贺', '认不出名字就整句一个字号');
       assert.equal(P({ name: '鍾耀華', company: null }, '中美房地產商會 鍾耀華 敬賀'), 'co:中美房地產商會|name:鍾耀華|jh:敬賀', '繁体敬賀');
       assert.equal(P({ name: '王东', company: null }, '新年快乐 万事如意'), 'co:新年快乐 万事如意', '整句祝福不拆');
+      assert.equal(P({ name: '王东', company: null }, '王东 敬贺！'), 'name:王东|jh:敬贺！', '结尾标点跟着敬贺');
+      assert.equal(P({ name: '王东', company: null }, '王东敬贺'), 'name:王东|jh:敬贺', '名字后面不带空格也认');
+      assert.equal(P({ name: '王东', company: null }, '中美商会 王东敬贺'), 'co:中美商会|name:王东|jh:敬贺');
+      assert.equal(P({ name: '王东', company: null }, '新年快乐！'), 'co:新年快乐！', '没客套词的标点原样');
+      { const long = 'Maximilian Alexander Montgomery-Richardson Featherstonehaugh III';
+        const q = planSign2(F, { style: 'plain', card: { name: long, company: null }, line: null });
+        assert.ok(q.parts.every((x) => pxOf(x, q.k, q.clamp) >= SIGN2.minPx - 0.01), `极长名字不缩到 24 以下：${q.parts.map((x) => x.t + '@' + pxOf(x, q.k, q.clamp))}`); }
       assert.equal(planSign2(F, { style: 'plain', card: { name: '张伟', company: '个人' }, line: null }).parts.map((x) => x.t).join('|'), '张伟|敬贺', '「个人」不当公司印');
     }
     // 指令 189-2：真出图量每段字的墨迹——同一段放在落款条里和单独排出来一样宽（没被切），整条在画面里、段和段不重叠；
