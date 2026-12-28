@@ -87,31 +87,50 @@ export const companyOf = (c: string | null | undefined) => {
 };
 const hasAll = (m: Metrics, s: string) => Array.from(s).every((ch) => /\s/.test(ch) || m.has(ch.codePointAt(0)!));
 
+/** 名片默认落款（和 greetings.tsx defaultLine 同一个拼法；这里不引它，免得循环引用） */
+const cardLine = (c: SignInput2['card']) => {
+  const who = [c.company, c.name].filter(Boolean).join(' ');
+  return who ? `${who} 敬贺` : null;
+};
+/** 小程序框里最多 30 个字：默认落款超长时它会截成前 30 个字当「改过的」传上来 */
+const LINE_CAP = 30;
+const CJK_NAME = /^[\u3400-\u9fff·]{2,5}$/;
+
+/** 回归 R188-1/6：小程序框里没改（还是名片默认落款）时不传 line；被截到 30 字的默认落款、原样重打的默认落款也按没传 → 照名片排 */
+export function effLine(o: SignInput2): string | null {
+  const line = o.line ? tidy(o.line) : null;
+  const dl = cardLine(o.card);
+  if (line && dl) {
+    const d = tidy(dl);
+    if (line === d || (d.length > LINE_CAP && line.length >= LINE_CAP - 1 && d.startsWith(line))) return null;
+  }
+  return line || null;
+}
+
 export function signParts(o: SignInput2, F: Pick<Fonts2, 'mQ'>, shortCo = false): Part[] {
-  // 回归 R188-1：小程序「只署名」（plain）框里写着「落款（可以改）」、默认填名片落款 → 照框里那句写一行；框空着才不落款
-  if (o.style === 'plain' && !o.line) return [];
   const name = o.card.name ? tidy(o.card.name) || null : null;
   let co = companyOf(o.card.company);
   if (co && shortCo) co = shortCompany(co) ?? co;
   const brush = (t: string) => hasAll(F.mQ, t);
   const nm = (t: string): Part => ({ t, kind: 'name', brush: brush(t) });
+  const coP = (t: string): Part => ({ t: shortCo ? shortCompany(t) ?? t : t, kind: 'co', brush: false });
   const JH: Part = { t: '敬贺', kind: 'jh', brush: true };
-  if (o.line) {
-    const t = tidy(o.line);
-    const i = t.lastIndexOf(' ');
-    if (i <= 0) return [{ t, kind: 'co', brush: false }];
-    let head = t.slice(0, i);
-    const last = t.slice(i + 1);
-    // 「公司 姓名 敬贺」（名片默认落款）：拆成公司（楷体）＋ 姓名、敬贺（毛笔），和公司版、个人版一个样子
-    const j = head.lastIndexOf(' ');
-    if (last === '敬贺' && j > 0) {
-      let co2 = head.slice(0, j);
-      if (shortCo) co2 = shortCompany(co2) ?? co2;
-      return [{ t: co2, kind: 'co', brush: false }, nm(head.slice(j + 1)), JH];
-    }
-    if (shortCo) head = shortCompany(head) ?? head;
-    return [{ t: head, kind: 'co', brush: false }, last === '敬贺' ? JH : nm(last)];
+  const line = effLine(o);
+  if (line) {
+    // 会员自己写的：末尾「敬贺」单拎出来用毛笔；姓名只认名片上的名字（英文名整段，不按空格拆）或 2–5 个汉字
+    let head = line;
+    let jh = false;
+    if (head === '敬贺') return [JH];
+    if (head.endsWith(' 敬贺')) { head = head.slice(0, -3).trim(); jh = true; }
+    const tail: Part[] = jh ? [JH] : [];
+    if (name && head === name) return [nm(name), ...tail];
+    if (name && head.endsWith(' ' + name)) return [coP(head.slice(0, -name.length - 1).trim()), nm(name), ...tail];
+    const i = head.lastIndexOf(' ');
+    if (i > 0 && CJK_NAME.test(head.slice(i + 1))) return [coP(head.slice(0, i)), nm(head.slice(i + 1)), ...tail];
+    if (!jh && i < 0 && CJK_NAME.test(head)) return [nm(head)];
+    return [coP(head), ...tail];
   }
+  // 没传 line：按名片排。只署名（plain）、公司版有公司写公司；只署名、个人版写姓名
   if (o.style === 'company') {
     if (co) return [{ t: co, kind: 'co', brush: false }, JH];
     if (name) return [nm(name), JH];
@@ -120,6 +139,7 @@ export function signParts(o: SignInput2, F: Pick<Fonts2, 'mQ'>, shortCo = false)
   const out: Part[] = [];
   if (co) out.push({ t: co, kind: 'co', brush: false });
   if (name) out.push(nm(name));
+  if (o.style === 'plain' && out.length) out.push(JH);
   return out;
 }
 
@@ -155,7 +175,8 @@ function fit(F: Fonts2, parts: Part[], kMin: number, clamp = false): Fit | null 
   return null;
 }
 /** 定落款（指令 189-2）：全称 → 缩（公司名 ≥ 34）→ 去后缀 → 各自缩到 24 → 公司版只留公司 / 个人版只留姓名 */
-export function planSign2(F: Fonts2, o: SignInput2): SignPlan {
+export function planSign2(F: Fonts2, o0: SignInput2): SignPlan {
+  const o = { ...o0, line: effLine(o0) };
   const full = signParts(o, F);
   const none = { k: 1, clamp: false, spacing: null, line: SIGN2.line, width: 0, short: false, dropped: false, needShort: false };
   if (!full.length) return { parts: [], ...none };

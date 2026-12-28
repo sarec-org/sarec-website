@@ -243,12 +243,15 @@ const ok = (name: string) => { n++; console.log('✓', name); };
     for (const card of cards) for (const style of ['plain', 'company', 'personal'] as const) {
       const r = planSign2(F, { style, card, line: null });
       if (style === 'plain') {
-        assert.equal(r.parts.length, 0, '只署名框空着：不落款');
-        // 回归 R188-1：只署名框里有落款（默认＝名片落款）就照写一行，不丢字
-        const def = [companyOf(card.company), card.name, '敬贺'].filter(Boolean).join(' ');
-        const q = planSign2(F, { style, card, line: def });
-        assert.ok(q.parts.length >= 1 && q.width <= SIGN2.maxW + 0.5, `只署名「${def}」一行放得下`);
-        if (!q.dropped) assert.equal(q.parts.map((x) => x.t).join(' ').replace(/\s+/g, ''), (q.short ? q.parts.map((x) => x.t).join(' ') : def).replace(/\s+/g, ''));
+        // 回归 R188-1：小程序框里没改就不传 line → 只署名照名片落款（公司楷体 + 姓名、敬贺毛笔），和个人版一个样子
+        const co0 = companyOf(card.company);
+        assert.ok(r.parts.length >= 1 && r.width <= SIGN2.maxW + 0.5, `只署名（没传 line）有落款、一行放得下：${card.name} ${card.company}`);
+        if (!r.dropped) assert.equal(r.parts.map((x) => x.t).join('|'), [r.short ? r.parts.find((x) => x.kind === 'co')?.t : co0, card.name, '敬贺'].filter(Boolean).join('|'));
+        // 原样重打的默认落款、被小程序截到 30 字的默认落款：和没传一样
+        const def = [card.company, card.name].filter(Boolean).join(' ') + ' 敬贺';
+        const same = (l: string) => assert.equal(JSON.stringify(planSign2(F, { style, card, line: l })), JSON.stringify(r), `「${l}」按没传处理`);
+        same(def);
+        if (def.length > 30) same(def.slice(0, 30).trim());
         continue;
       }
       assert.ok(r.width <= SIGN2.maxW + 0.5, `${card.company} ${style} 总宽 ${r.width} ≤ 1000`);
@@ -264,6 +267,15 @@ const ok = (name: string) => { n++; console.log('✓', name); };
       } else assert.ok(!r.parts.some((x) => x.kind === 'co'), `「${card.company}」当没填公司`);
       if (style === 'company') assert.ok(r.parts.length >= 2 || r.parts[0]?.kind !== 'jh', '公司版不只剩「敬贺」');
       for (const x of r.parts) if (x.kind === 'name') assert.equal(x.brush, /^[\u4e00-\u9fa5]+$/.test(x.t) && !/[歐陽華]/.test(x.t), `${x.t} 毛笔字缺字整名用楷体`);
+    }
+    {
+      const P = (card: { name: string | null; company: string | null }, line: string) => planSign2(F, { style: 'plain', card, line }).parts.map((x) => `${x.kind}:${x.t}`).join('|');
+      assert.equal(P({ name: 'Kevin Li', company: 'X' }, 'SAREC Realty Inc. Kevin Li 敬贺'), 'co:SAREC Realty Inc.|name:Kevin Li|jh:敬贺', '英文名整段不拆');
+      assert.equal(P({ name: 'Kevin Li', company: 'X' }, 'Happy New Year'), 'co:Happy New Year', '整句祝福不拆最后一个词');
+      assert.equal(P({ name: '李明', company: null }, '李明 敬贺'), 'name:李明|jh:敬贺', '只有名字的落款名字用毛笔');
+      assert.equal(P({ name: '张伟', company: '个人' }, '恒信地产 张伟 敬贺'), 'co:恒信地产|name:张伟|jh:敬贺');
+      assert.equal(P({ name: '张伟', company: '个人' }, '恒信地产 王五 敬贺'), 'co:恒信地产|name:王五|jh:敬贺', '框里写别的中文名也认');
+      assert.equal(planSign2(F, { style: 'plain', card: { name: '张伟', company: '个人' }, line: null }).parts.map((x) => x.t).join('|'), '张伟|敬贺', '「个人」不当公司印');
     }
     // 指令 189-2：真出图量每段字的墨迹——同一段放在落款条里和单独排出来一样宽（没被切），整条在画面里、段和段不重叠；
     // 指令 189-1：毛笔字（姓名、敬贺）和楷体公司名上下中心差 ≤ 4px
@@ -308,7 +320,7 @@ const ok = (name: string) => { n++; console.log('✓', name); };
       assert.ok(GREET_BASE[tid], `${tid} 有新底图`);
       for (const adj of [v.personal, v.big]) if (adj) assert.ok((adj.scale ?? 1) >= 0.85 && (adj.cx == null || (adj.cx >= 0 && adj.cx <= 1080)), `${tid} 人像缩放 ≥ 85%、位置在画面里`);
     }
-    ok(`新落款（指令 188/189）：真出图量 ${probed} 段字没被切、在画面里、不重叠、毛笔字和公司名上下居中；${Object.keys(GREET_BASE).length} 张新底图 × 10 种名片 × 3 样式一行 ≤ 1000、公司名不丢、个人/自由职业当没公司、缺字整名楷体、纯祝福不落款；底图对不上不换；人像头顶和下沿`);
+    ok(`新落款（指令 188/189）：真出图量 ${probed} 段字没被切、在画面里、不重叠、毛笔字和公司名上下居中；${Object.keys(GREET_BASE).length} 张新底图 × 10 种名片 × 3 样式一行 ≤ 1000、公司名不丢、个人/自由职业当没公司、缺字整名楷体、只署名照名片落款（截过的默认落款同没传）；底图对不上不换；人像头顶和下沿`);
   }
   console.log(`\n全部通过 ${n} 项`);
 })().catch((e) => { console.error(e); process.exit(1); });
