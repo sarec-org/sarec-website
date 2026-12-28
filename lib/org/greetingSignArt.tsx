@@ -257,7 +257,7 @@ export const PIC2_ADJ: Record<string, { personal?: PicAdj; big?: PicAdj }> = {
   'da46537c-b60a-4f16-9040-62d2c9814ceb': { personal: { none: true }, big: { none: true } }, // winter-solstice-3：汤圆碗、饺子占满两边，挪不开，不放人像（指令 190-3）
   'e928c9e1-9986-434d-857a-e2447b2992f3': { personal: { cx: 940, scale: 0.85 }, big: { cx: 940, scale: 0.85 } }, // veterans-day-2：往右挪，露出花束（指令 190-3）
   'ae4d3727-97fd-43c3-adc7-aec349e942e1': { personal: { none: true }, big: { none: true } }, // housewarming-2：盆栽、钥匙、小房子占满，挪不开，不放人像（指令 190-3）
-  'b533ec0a-04e5-43da-8d77-67982de9f86d': { personal: { cx: 1010, scale: 0.85 }, big: { cx: 1010, scale: 0.85 } }, // easter-2：往右边缘挪，露出两只兔子（指令 190-3）
+  'b533ec0a-04e5-43da-8d77-67982de9f86d': { personal: { cx: 960, scale: 0.85 }, big: { cx: 930, scale: 0.85 } }, // easter-2：往右挪，露出两只兔子；脸整个在画面里（指令 190-3，回归 R160-1：cx 1010 头被右边切掉）
   'a28db072-61de-456b-b1fe-17a48e2186a4': { personal: { cx: 140, scale: 0.85 }, big: { cx: 140, scale: 0.85 } }, // childrens-day-4：往左挪，露出小熊（指令 190-3）
   '0317ad63-9a1d-4c17-9754-055cebdb1722': { personal: { cx: 950, scale: 0.85 }, big: { cx: 950, scale: 0.85 } }, // opening-3：往右挪，露出狮头（指令 190-3）
   '6f058a36-7806-4e69-9c5f-a014d8966f0a': { personal: { cx: 640, scale: 0.85 }, big: { cx: 640, scale: 0.85 } }, // double-ninth-5：放到花瓶和茶壶中间（指令 190-3）
