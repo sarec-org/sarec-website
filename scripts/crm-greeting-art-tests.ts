@@ -274,7 +274,10 @@ const ok = (name: string) => { n++; console.log('✓', name); };
       assert.equal(P({ name: 'Kevin Li', company: 'X' }, 'Happy New Year'), 'co:Happy New Year', '整句祝福不拆最后一个词');
       assert.equal(P({ name: '李明', company: null }, '李明 敬贺'), 'name:李明|jh:敬贺', '只有名字的落款名字用毛笔');
       assert.equal(P({ name: '张伟', company: '个人' }, '恒信地产 张伟 敬贺'), 'co:恒信地产|name:张伟|jh:敬贺');
-      assert.equal(P({ name: '张伟', company: '个人' }, '恒信地产 王五 敬贺'), 'co:恒信地产|name:王五|jh:敬贺', '框里写别的中文名也认');
+      assert.equal(P({ name: '王东', company: null }, '王东 恭贺'), 'name:王东|jh:恭贺', '恭贺也当敬贺');
+      assert.equal(P({ name: '王东', company: null }, '王东 李娜 敬贺'), 'co:王东 李娜|jh:敬贺', '认不出名字就整句一个字号');
+      assert.equal(P({ name: '鍾耀華', company: null }, '中美房地產商會 鍾耀華 敬賀'), 'co:中美房地產商會|name:鍾耀華|jh:敬賀', '繁体敬賀');
+      assert.equal(P({ name: '王东', company: null }, '新年快乐 万事如意'), 'co:新年快乐 万事如意', '整句祝福不拆');
       assert.equal(planSign2(F, { style: 'plain', card: { name: '张伟', company: '个人' }, line: null }).parts.map((x) => x.t).join('|'), '张伟|敬贺', '「个人」不当公司印');
     }
     // 指令 189-2：真出图量每段字的墨迹——同一段放在落款条里和单独排出来一样宽（没被切），整条在画面里、段和段不重叠；

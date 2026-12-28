@@ -94,7 +94,8 @@ const cardLine = (c: SignInput2['card']) => {
 };
 /** 小程序框里最多 30 个字：默认落款超长时它会截成前 30 个字当「改过的」传上来 */
 const LINE_CAP = 30;
-const CJK_NAME = /^[\u3400-\u9fff·]{2,5}$/;
+/** 落款结尾的客套词：前面有空格、在句尾才算 */
+const CLOSING = /^(?:(.*)\s)?(敬贺|敬賀|恭贺|恭賀|敬上|拜年|谨贺|謹賀|贺|賀)$/;
 
 /** 回归 R188-1/6：小程序框里没改（还是名片默认落款）时不传 line；被截到 30 字的默认落款、原样重打的默认落款也按没传 → 照名片排 */
 export function effLine(o: SignInput2): string | null {
@@ -117,17 +118,19 @@ export function signParts(o: SignInput2, F: Pick<Fonts2, 'mQ'>, shortCo = false)
   const JH: Part = { t: '敬贺', kind: 'jh', brush: true };
   const line = effLine(o);
   if (line) {
-    // 会员自己写的：末尾「敬贺」单拎出来用毛笔；姓名只认名片上的名字（英文名整段，不按空格拆）或 2–5 个汉字
+    // 会员自己写的（回归 R188-10）：末尾「敬贺／敬賀／恭贺／敬上／拜年…」单拎出来用毛笔；姓名只认名片上的名字（在句尾、英文整段不拆），
+    // 认不出就整句一个字号（楷体），不猜哪个词是名字
     let head = line;
-    let jh = false;
-    if (head === '敬贺') return [JH];
-    if (head.endsWith(' 敬贺')) { head = head.slice(0, -3).trim(); jh = true; }
-    const tail: Part[] = jh ? [JH] : [];
+    let tail: Part[] = [];
+    const m = head.match(CLOSING);
+    if (m) {
+      const w = m[2];
+      if (!m[1]) return [{ t: w, kind: 'jh', brush: brush(w) }];
+      head = m[1].trim();
+      tail = [{ t: w, kind: 'jh', brush: brush(w) }];
+    }
     if (name && head === name) return [nm(name), ...tail];
     if (name && head.endsWith(' ' + name)) return [coP(head.slice(0, -name.length - 1).trim()), nm(name), ...tail];
-    const i = head.lastIndexOf(' ');
-    if (i > 0 && CJK_NAME.test(head.slice(i + 1))) return [coP(head.slice(0, i)), nm(head.slice(i + 1)), ...tail];
-    if (!jh && i < 0 && CJK_NAME.test(head)) return [nm(head)];
     return [coP(head), ...tail];
   }
   // 没传 line：按名片排。只署名（plain）、公司版有公司写公司；只署名、个人版写姓名
@@ -195,7 +198,8 @@ export function planSign2(F: Fonts2, o0: SignInput2): SignPlan {
   const c = fit(F, parts, kAll, true);
   if (c) return { ...none, ...c, short: changed, needShort: true };
   // 还放不下：公司版只写公司、个人版只写姓名（只剩一段的不再删）
-  const keep = parts.length > 1 ? parts.filter((p) => (o.style === 'company' || o.line ? p.kind === 'co' : p.kind === 'name')) : parts;
+  // 只署名照名片落款时（公司＋姓名＋敬贺）去掉公司、留「姓名 敬贺」（回归 R188-12）
+  const keep = parts.length > 1 ? parts.filter((p) => (o.style === 'company' || o.line ? p.kind === 'co' : p.kind === 'name' || (o.style === 'plain' && p.kind === 'jh'))) : parts;
   const one = keep.length ? keep : parts.slice(0, 1);
   const d = fit(F, one, SIGN2.minPx / Math.max(...one.map(sizeOf)), true);
   if (d) return { ...none, ...d, short: changed, dropped: one.length < parts.length, needShort: true };
