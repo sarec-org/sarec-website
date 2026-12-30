@@ -66,17 +66,29 @@ export function salutationLine(name: string | null | undefined, title?: string |
 
 // 问候行（ChatGPT 东哥视角 r1 / 回归 R161 P3-12）：行尾是「您好 / 大家好」才看；前面那段是称呼对象（各位会员、朋友们、女士们先生们…）就整行去掉，
 // 是祝福（「新年快乐，您好！」「Happy New Year 您好」）就只去掉「您好」、祝福留下；「祝您好」「愿您好」是祝福本身，整行不动
-const GREET_TAIL = /^(.*?)([，,：:、\s]*)(?:您好|大家好)[，,：:！!。]?$/;
-const ADDRESSEE = /^(?:尊敬的|亲爱的|敬爱的)?\s*(?:各位.{0,20}|.{0,20}(?:们|各位|会员|朋友|同仁|同事|家人|嘉宾|伙伴|先生|女士))$/;
-/** 问候行处理：null = 整行是问候，去掉；字符串 = 去掉「您好」后留下的祝福；undefined = 不是问候行，原样 */
+const GREET_TAIL = /^(.*?)([，,：:、\s]*)(?:您好|你好|大家好)([，,：:！!。]?)$/;
+// 称呼对象：一段（不带逗号句号），以 们 / 会员 / 朋友 / 来宾… 结尾，最多 30 个字，不带祝福字眼（回归 R161 P2-5：「各位会员新春快乐」不算）
+const ADDRESSEE = /^(?:尊敬的|亲爱的|敬爱的|致)?\s*[^，,：:！!。；;？?]{0,26}(?:们|会员|朋友|同仁|同事|家人|嘉宾|来宾|领导|伙伴|先生|女士|各位)$/;
+// 带祝福字眼的不算称呼对象（「各位会员新春快乐」「值此新春佳节之际」）
+const BLESS_WORDS = /快乐|新年|新春|春节|佳节|节日|恭贺|恭喜|祝|贺|吉祥|安康|如意|新禧|顺利|幸福|健康|之际|感谢|谢谢|拜年/;
+const isAddressee = (seg: string) => Array.from(seg).length <= 30 && ADDRESSEE.test(seg) && !BLESS_WORDS.test(seg);
+/**
+ * 问候行处理：null = 整行是问候，去掉；字符串 = 去掉问候后留下的祝福；undefined = 不是问候行，原样
+ * 规则：只拿掉末尾的「[称呼对象]，您好！」这一截，前面的祝福一字不丢（「新年快乐，各位朋友们，您好！」→「新年快乐！」）
+ */
 function greeting(line: string): string | null | undefined {
   const m = GREET_TAIL.exec(line);
   if (!m) return undefined;
-  const pre = m[1].trim();
-  if (!m[2] && /[祝愿望盼]$/.test(pre)) return undefined; // 「祝您好」「愿您好」
+  let pre = m[1].trim();
+  if (!m[2] && /[祝愿望盼]$/.test(pre)) return undefined; // 「祝您好」「愿您好」是祝福本身
+  // 末尾一段是称呼对象 → 连它一起拿掉
+  const cut = Math.max(...['，', ',', '：', ':', '！', '!', '。', '；', ';'].map((c) => pre.lastIndexOf(c)));
+  const last = pre.slice(cut + 1).trim();
+  if (last && isAddressee(last)) pre = pre.slice(0, cut + 1).trim();
+  pre = pre.replace(/[，,：:、\s]+$/, '');
   if (!pre) return null;
-  if (Array.from(pre).length <= 30 && ADDRESSEE.test(pre)) return null;
-  return pre;
+  // 祝福后面原来的感叹号 / 句号保留（「新年快乐，您好！」→「新年快乐！」）
+  return /[！!。？?]$/.test(pre) || !/[！!。]/.test(m[3]) ? pre : pre + m[3];
 }
 // {姓名} 前面只许是称呼用语，后面紧跟的「总 / 先生 / 女士」「：您好！」都算称呼的一部分（回归 R161 P2-3）
 const HEAD_OK = /^\s*(?:尊敬的|亲爱的|敬爱的|致|Dear|Hi|Hello|To)?\s*$/i;
