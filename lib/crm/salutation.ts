@@ -1,0 +1,69 @@
+/**
+ * 节日祝福邮件的称呼（指令 196）。
+ * ------------------------------------------------------------------
+ * 1. 中文姓名 → 「尊敬的王总：您好！」：只取姓，不猜男女，不用先生、女士。
+ * 2. 名片「职务」栏整栏就是 会长 / 律师 / 医生 / 教授 / 博士 / 会计师 → 「尊敬的李律师：您好！」。
+ *    只认职务栏，不从公司名、简介里猜；「副会长」「会计师助理」这种对不准的，一律退回「总」。
+ * 3. 复姓（欧阳、司马、上官、诸葛……）整个取。
+ *    分不清哪个是姓的（不在常见姓里、超过 4 个字、只有一个字）、拼音 / 英文名、昵称（小王、阿明、老张）
+ *    → 全名「尊敬的 Rocco Xue：您好！」，不加「总」。
+ * 4. 没有姓名（空、「微信用户」）→「尊敬的朋友：您好！」。
+ * 后台预览、「先发给我自己看一封」、正式发信都用这一个函数。
+ */
+
+export const TITLE_WORDS = ['会长', '律师', '医生', '教授', '博士', '会计师'] as const;
+
+const COMPOUND = [
+  '欧阳', '司马', '上官', '诸葛', '东方', '皇甫', '尉迟', '公孙', '慕容', '长孙', '宇文', '司徒', '夏侯', '轩辕', '令狐', '端木',
+  '独孤', '南宫', '西门', '百里', '呼延', '澹台', '公冶', '宗政', '濮阳', '淳于', '单于', '太叔', '申屠', '仲孙', '钟离', '闻人',
+  '赫连', '万俟', '司空', '亓官', '司寇', '子车', '颛孙', '巫马', '公西', '漆雕', '乐正', '壤驷', '公良', '拓跋', '夹谷', '宰父',
+  '谷梁', '段干', '东郭', '南门', '羊舌', '微生', '梁丘', '左丘', '东门', '第五'
+];
+
+// 冷僻又常当普通字用的姓（「海阔天空」这类昵称容易撞上）：拿掉，按「分不清」用全名
+const RARE_WORDY = '水云花平时和明能家通公有海福爱红空养后都国广双东欧相年法商言代占别终满步居慎易容习向古充乐天' as string;
+// 常见单姓（百家姓里常见的约 400 个）。不在里面的，当「分不清」，用全名。
+const SINGLE = new Set(Array.from(
+  '赵钱孙李周吴郑王冯陈褚卫蒋沈韩杨朱秦尤许何吕施张孔曹严华金魏陶姜戚谢邹喻柏水窦章云苏潘葛奚范彭郎鲁韦昌马苗凤花方俞任袁柳酆鲍史唐费廉岑薛雷贺倪汤滕殷罗毕郝邬安常乐于时傅皮卞齐康伍余元卜顾孟平黄和穆萧尹姚邵湛汪祁毛禹狄米贝明臧计伏成戴谈宋茅庞熊纪舒屈项祝董梁杜阮蓝闵席季麻强贾路娄危江童颜郭梅盛林刁钟徐邱骆高夏蔡田樊胡凌霍虞万支柯昝管卢莫经房裘缪干解应宗丁宣贲邓郁单杭洪包诸左石崔吉钮龚程嵇邢滑裴陆荣翁荀羊於惠甄曲家封芮羿储靳汲邴糜松井段富巫乌焦巴弓牧隗山谷车侯宓蓬全郗班仰秋仲伊宫宁仇栾暴甘钭厉戎祖武符刘景詹束龙叶幸司韶郜黎蓟薄印宿白怀蒲邰从鄂索咸籍赖卓蔺屠蒙池乔阴郁胥能苍双闻莘党翟谭贡劳逄姬申扶堵冉宰郦雍却璩桑桂濮牛寿通边扈燕冀郏浦尚农温别庄晏柴瞿阎充慕连茹习宦艾鱼容向古易慎戈廖庾终暨居衡步都耿满弘匡国文寇广禄阙东欧殳沃利蔚越夔隆师巩厍聂晁勾敖融冷訾辛阚那简饶空曾毋沙乜养鞠须丰巢关蒯相查后荆红游竺权逯盖益桓公仉督岳帅缑亢况郈有琴归海晋楚闫法汝鄢涂钦商牟佘佴伯赏墨哈谯笪年爱阳佟言福付覃代占揭鄞牢迟练修晏薄'
+).filter((c) => !RARE_WORDY.includes(c)));
+
+const NICK_HEAD = /^[小阿老]/;
+const HAN = /^[㐀-鿿]+$/;
+
+/** 名字 → 称呼里放的那一段（「王总」「李律师」「Rocco Xue」「朋友」） */
+export function salutationCore(name: string | null | undefined, title?: string | null): string {
+  const n = (name ?? '').replace(/\s+/g, ' ').trim();
+  if (!n || n === '微信用户') return '朋友';
+  const compact = n.replace(/[\s·•．.]/g, '');
+  if (!HAN.test(compact)) return n; // 拼音、英文、中英混写、带符号 → 全名
+  const len = Array.from(compact).length;
+  if (len < 2 || len > 4 || NICK_HEAD.test(compact)) return n; // 一个字、太长、昵称 → 全名
+  let surname: string | null = null;
+  const two = compact.slice(0, 2);
+  if (COMPOUND.includes(two)) surname = len >= 3 ? two : null; // 「欧阳」两个字就是全名：分不清
+  else if (SINGLE.has(compact[0])) surname = compact[0];
+  if (!surname) return n;
+  const t = (title ?? '').replace(/\s+/g, '').trim();
+  const word = (TITLE_WORDS as readonly string[]).includes(t) ? t : '总';
+  return `${surname}${word}`;
+}
+
+export function salutationLine(name: string | null | undefined, title?: string | null): string {
+  const core = salutationCore(name, title);
+  return `尊敬的${core}：您好！`;
+}
+
+/** 正文第一行是不是「称呼行」（默认的「{姓名}，您好：」或手写的「…您好…」）：是的话整行换成按规则算出的称呼 */
+export function isSalutationLine(line: string): boolean {
+  return line.includes('{姓名}') || /您好/.test(line);
+}
+
+/** 后台列表里打码：只留称呼里的姓 / 职务，名字其余部分用 * 代替（给指挥窗口看的回执用） */
+export function maskedSalutation(name: string | null | undefined, title?: string | null): string {
+  const core = salutationCore(name, title);
+  const n = (name ?? '').trim();
+  if (core === '朋友' || core !== n) return `尊敬的${core}：您好！`;
+  // 全名：留第一个字（或第一个词的首字母），其余打码
+  const masked = /^[㐀-鿿]/.test(n) ? n[0] + '*'.repeat(Math.max(1, Array.from(n).length - 1)) : n.split(' ').map((w) => (w ? w[0] + '*'.repeat(Math.max(1, w.length - 1)) : w)).join(' ');
+  return `尊敬的${masked}：您好！`;
+}

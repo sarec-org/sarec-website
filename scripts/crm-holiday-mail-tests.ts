@@ -137,8 +137,12 @@ async function main() {
   // 8 邮件内容
   const wang = sent.find((m) => m.to === em('wang'))!;
   const nn = sent.find((m) => m.to === em('noname'))!;
-  assert.ok(wang.html.includes('王东，您好：'), '有名字的称呼');
-  assert.ok(nn.html.includes('>您好，<'), '没名字用「您好，」'); assert.ok(!nn.html.includes('{姓名}'));
+  // 指令 196：称呼只取姓称「总」，不猜男女；没有名字称「朋友」
+  assert.ok(wang.html.includes('>尊敬的王总：您好！<'), '有名字的称呼：王总'); assert.ok(!wang.html.includes('王东'), '不直呼全名');
+  assert.ok(wang.text.startsWith('尊敬的王总：您好！'));
+  assert.ok(nn.html.includes('>尊敬的朋友：您好！<'), '没名字用「尊敬的朋友」'); assert.ok(!nn.html.includes('{姓名}')); assert.ok(!nn.html.includes('>您好，<'));
+  assert.ok(sent.find((m) => m.to === em('cm'))!.html.includes('>尊敬的李总：您好！<'));
+  for (const m of sent) assert.ok(!/先生|女士/.test(m.html), '不用先生、女士');
   assert.match(wang.html, /\/zh\/unsubscribe\?t=[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{24}/, '一键退订链接');
   assert.equal(nl.emailFromToken(/t=([^"&]+)/.exec(wang.html)![1]), em('wang'), '退订链接对得上本人');
   assert.match(wang.headers['List-Unsubscribe'], /\/api\/v1\/newsletter\/unsubscribe\?t=/); assert.equal(wang.headers['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click');
@@ -153,7 +157,7 @@ async function main() {
     assert.equal(hm.promoWord(d.subject + d.body), null, k);
     assert.ok(d.body.startsWith('{姓名}，您好：'));
   }
-  ok('邮件：称呼（有名字 / 没名字「您好，」）、祝福图、一键退订链接 ＋ List-Unsubscribe 头、商会地址；没有广告 / 活动 / 价格 / 付款');
+  ok('邮件：称呼（指令 196：尊敬的王总 / 李总；没名字「尊敬的朋友」；不用先生女士）、祝福图、一键退订链接 ＋ List-Unsubscribe 头、商会地址；没有广告 / 活动 / 价格 / 付款');
 
   // 9 重跑、并发都不重复
   const n0 = sent.length;
@@ -199,7 +203,7 @@ async function main() {
   const t1 = await hm.holidayMailAction(admin, { action: 'test', key: 'new_year' });
   assert.match(String(t1.message), /hm\*\*\*@example\.com/);
   assert.equal(tests.length, 1); assert.equal(tests[0].to, 'hm171-admin@example.com');
-  assert.ok(tests[0].subject.startsWith('【测试】')); assert.ok(tests[0].html.includes('王东，您好：'));
+  assert.ok(tests[0].subject.startsWith('【测试】')); assert.ok(tests[0].html.includes('尊敬的王总：您好！'), '发给自己和正式发信同一套称呼');
   assert.equal(sent.length, n1, '群发一封没多');
   assert.equal((await pool.query(`SELECT count(*)::int AS n FROM holiday_mail_sends`)).rows[0].n, before, '不占名额');
   await assert.rejects(() => hm.holidayMailAction(admin, { action: 'test', key: 'memorial_day' }), /没有上架的祝福图/);
@@ -226,7 +230,12 @@ async function main() {
   const ny = ov.festivals.find((x) => x.key === 'new_year')!;
   assert.equal(ny.stats?.sent, 3); assert.equal(ny.stats?.delivered, 3); assert.equal(ny.stats?.bounced, 1); assert.equal(ny.stats?.year, 2027);
   assert.equal(ov.recipients, 2, '退信的人从收件人里去掉');
-  assert.equal(ov.live, false); assert.equal(ov.preview?.key, 'new_year'); assert.ok(ov.preview?.html.includes('王东，您好：'));
+  assert.equal(ov.live, false); assert.equal(ov.preview?.key, 'new_year'); assert.ok(ov.preview?.html.includes('尊敬的王总：您好！'));
+  // 指令 196-5：后台给每个收件人显示最终称呼（不带邮箱）
+  assert.equal(ov.salutes.length, ov.recipients);
+  assert.ok(ov.salutes.some((x) => x.line === '尊敬的李总：您好！' && x.kind === '姓＋总'));
+  assert.ok(ov.salutes.some((x) => x.line === '尊敬的朋友：您好！' && x.kind === '没有名字'));
+  assert.ok(!JSON.stringify(ov.salutes).includes('@'), '称呼清单不带邮箱');
   assert.ok(ov.preview?.html.includes('href="#"'), '后台预览不放真退订链接');
   assert.equal(ov.festivals.find((x) => x.key === 'memorial_day')?.image, null);
   ok('后台：送达 / 退信统计（Resend webhook 回写）、收件人数、这一次的预览');
