@@ -138,7 +138,11 @@ export function stripSalutation(body: string): string {
 
 /** 正文里剩下的 {姓名}（不在称呼行里的）也不直呼全名：换成称呼里那一段（「王总」「Rocco Xue」「朋友」） */
 export function fillName(body: string, name: string | null | undefined, title?: string | null): string {
-  return body.split('{姓名}').join(salutationCore(name, title));
+  // 回归 R161 P2-10：{姓名} 后面跟的 先生 / 女士 / 老师 / 总 先去掉（称呼里已经有「总」或职务了），再换名字；例外和 TAIL_SAL 一样
+  return body
+    .replace(/\{姓名\}\s*(?:先生\/女士|(?:总|總)(?![有是会能要在算归之裁经监部们])|(?:先生|女士|老师)(?![们傅有是会能要在算]))/g, '{姓名}')
+    .split('{姓名}')
+    .join(salutationCore(name, title));
 }
 
 /** 后台列表里打码：只留称呼里的姓 / 职务，名字其余部分用 * 代替（给指挥窗口看的回执用） */
