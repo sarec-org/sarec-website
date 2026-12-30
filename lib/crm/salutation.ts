@@ -67,29 +67,43 @@ export function salutationLine(name: string | null | undefined, title?: string |
 // 问候行（ChatGPT 东哥视角 r1 / 回归 R161 P3-12）：行尾是「您好 / 大家好」才看；前面那段是称呼对象（各位会员、朋友们、女士们先生们…）就整行去掉，
 // 是祝福（「新年快乐，您好！」「Happy New Year 您好」）就只去掉「您好」、祝福留下；「祝您好」「愿您好」是祝福本身，整行不动
 const GREET_TAIL = /^(.*?)([，,：:、\s]*)(?:您好|你好|大家好)([，,：:！!。]?)$/;
-// 称呼对象：一段（不带逗号句号），以 们 / 会员 / 朋友 / 来宾… 结尾，最多 30 个字，不带祝福字眼（回归 R161 P2-5：「各位会员新春快乐」不算）
-const ADDRESSEE = /^(?:尊敬的|亲爱的|敬爱的|致)?\s*[^，,：:！!。；;？?]{0,26}(?:们|会员|朋友|同仁|同事|家人|嘉宾|来宾|领导|伙伴|先生|女士|各位)$/;
-// 带祝福字眼的不算称呼对象（「各位会员新春快乐」「值此新春佳节之际」）
-const BLESS_WORDS = /快乐|新年|新春|春节|佳节|节日|恭贺|恭喜|祝|贺|吉祥|安康|如意|新禧|顺利|幸福|健康|之际|感谢|谢谢|拜年/;
-const isAddressee = (seg: string) => Array.from(seg).length <= 30 && ADDRESSEE.test(seg) && !BLESS_WORDS.test(seg);
+// 称呼对象（回归 R161 P2-6/P2-7）：拿不准就当正文留下（多一句问候只是小毛病，删掉祝福是大毛病）
+// - 以 们 / 会员 / 朋友 / 来宾… 结尾，最多 20 个字，不带祝福字眼，也不带「有 和 让 向 我们 感恩 携手 与」这类正文字眼
+// - 并且以 各位 / 全体 / 诸位 / 尊敬的 / 亲爱的 / 敬爱的 / 致 开头，或者本身很短（≤ 6 个字，如「女士们」「朋友们」）
+const ADDR_END = /(?:们|会员|朋友|同仁|同事|家人|嘉宾|来宾|领导|伙伴|先生|女士|各位)$/;
+const ADDR_HEAD = /^(?:各位|全体|诸位|尊敬的|亲爱的|敬爱的|致)/;
+const BLESS_WORDS = /快乐|新年|新春|春节|佳节|节日|恭贺|恭喜|祝|贺|吉祥|安康|如意|新禧|顺利|幸福|健康|之际|感谢|谢谢|拜年|有|和|让|向|我们|感恩|携手|与/;
+const ADDR_EN = /^(?:ladies and gentlemen|dear all|dear friends|dear members|hi all|hello all|everyone|all)$/i;
+function isAddressee(seg: string): boolean {
+  if (ADDR_EN.test(seg)) return true;
+  const n = Array.from(seg).length;
+  return n > 0 && n <= 20 && ADDR_END.test(seg) && !BLESS_WORDS.test(seg) && (ADDR_HEAD.test(seg) || n <= 6);
+}
+const SEPS = ['，', ',', '：', ':', '、', '；', ';', '！', '!', '。'];
 /**
- * 问候行处理：null = 整行是问候，去掉；字符串 = 去掉问候后留下的祝福；undefined = 不是问候行，原样
- * 规则：只拿掉末尾的「[称呼对象]，您好！」这一截，前面的祝福一字不丢（「新年快乐，各位朋友们，您好！」→「新年快乐！」）
+ * 问候行处理：null = 整行是问候，去掉；字符串 = 去掉问候后留下的正文；undefined = 不是问候行，原样
+ * 从「您好」往前，一段一段拿掉称呼对象（「女士们，先生们，大家好！」整行去掉），碰到不是称呼对象的就停，前面的一字不丢
  */
 function greeting(line: string): string | null | undefined {
   const m = GREET_TAIL.exec(line);
   if (!m) return undefined;
-  let pre = m[1].trim();
+  const pre = m[1].trim();
   if (!m[2] && /[祝愿望盼]$/.test(pre)) return undefined; // 「祝您好」「愿您好」是祝福本身
-  // 末尾一段是称呼对象 → 连它一起拿掉
-  const cut = Math.max(...['，', ',', '：', ':', '！', '!', '。', '；', ';'].map((c) => pre.lastIndexOf(c)));
-  const last = pre.slice(cut + 1).trim();
-  if (last && isAddressee(last)) pre = pre.slice(0, cut + 1).trim();
-  pre = pre.replace(/[，,：:、\s]+$/, '');
-  if (!pre) return null;
-  // 祝福后面原来的感叹号 / 句号保留（「新年快乐，您好！」→「新年快乐！」）
-  return /[！!。？?]$/.test(pre) || !/[！!。]/.test(m[3]) ? pre : pre + m[3];
+  let rest = pre;
+  for (;;) {
+    rest = rest.replace(/[，,：:、；;\s]+$/, '');
+    if (!rest) break;
+    const i = Math.max(...SEPS.map((c) => rest.lastIndexOf(c)));
+    const seg = rest.slice(i + 1).trim();
+    if (!isAddressee(seg)) break;
+    rest = rest.slice(0, i + 1);
+  }
+  rest = rest.replace(/[，,：:、；;\s]+$/, '');
+  if (!rest) return null;
+  // 原来问候后面的感叹号 / 句号接在正文后面（「新年快乐，您好！」→「新年快乐！」）
+  return /[！!。？?]$/.test(rest) || !/[！!。]/.test(m[3]) ? rest : rest + m[3];
 }
+
 // {姓名} 前面只许是称呼用语，后面紧跟的「总 / 先生 / 女士」「：您好！」都算称呼的一部分（回归 R161 P2-3）
 const HEAD_OK = /^\s*(?:尊敬的|亲爱的|敬爱的|致|Dear|Hi|Hello|To)?\s*$/i;
 const TAIL_SAL = /^\s*(?:总|總|先生\/女士|先生|女士|老师)?\s*[，,、：:！!。]?\s*(?:(?:您好|你好)(?=[，,、：:！!。\s]|$))?\s*[，,、：:！!。]*\s*/;  // 「您好运连连」的「您好」不算问候（P3-10）

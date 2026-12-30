@@ -149,7 +149,17 @@ assert.equal(stripSalutation('各位会员朋友，值此新春佳节之际，�
 assert.equal(stripSalutation('各位领导、各位来宾，您好！\nX'), 'X');
 assert.equal(stripSalutation('致全体会员：您好！\nX'), 'X');
 assert.equal(stripSalutation('各位朋友，你好！\nX'), 'X');
-assert.equal(stripSalutation('Dear all, 您好\nX'), 'Dear all\nX');
+assert.equal(stripSalutation('Dear all, 您好\nX'), 'X');
 ok('同一行里有祝福又有称呼对象：只拿掉末尾的「称呼对象，您好！」，祝福和原来的感叹号都留下');
+
+// 回归 R161 P2-6 / P2-7 / P3-17
+for (const g of ['女士们，先生们，大家好！', '各位领导，各位来宾，大家好！', '各位会员，各位朋友，您好！', '尊敬的各位领导，亲爱的会员朋友们，您好！', 'Ladies and gentlemen，大家好！', '女士们、先生们：您好！']) {
+  assert.equal(stripSalutation(`${g}\n新年快乐`), '新年快乐', g);
+}
+assert.equal(stripSalutation('一年来，感恩有您和各位会员，您好！'), '一年来，感恩有您和各位会员！');
+assert.equal(stripSalutation('新的一年，让我们携手同行的伙伴们，您好！'), '新的一年，让我们携手同行的伙伴们！');
+assert.equal(stripSalutation('新春佳节，商会全体同仁向各位嘉宾，您好'), '新春佳节，商会全体同仁向各位嘉宾');
+assert.equal(stripSalutation('新年快乐；各位会员：您好。'), '新年快乐。');
+ok('几段称呼对象连着写（女士们，先生们，大家好！）整行去掉；正文里碰巧以「会员」「伙伴们」结尾的句子不删');
 
 console.log(`\n全部通过：${n} 组`);
