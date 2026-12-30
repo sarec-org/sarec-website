@@ -169,4 +169,15 @@ assert.equal(stripSalutation('朋友们，您好！\nX'), 'X');
 assert.equal(stripSalutation('致各位会员：您好！\nX'), 'X');
 ok('「加油伙伴们」「辛苦了同事们」「爱你们」「致谢各位」是正文，不删；「朋友们」「致各位会员」照样去掉');
 
+// ChatGPT 东哥视角 r2：{姓名} 后面的「总有 / 总是」是正文
+assert.equal(mail('{姓名}总有好运相伴！'), '总有好运相伴！');
+assert.equal(mail('{姓名}总是热心支持商会，感谢一路同行！'), '总是热心支持商会，感谢一路同行！');
+assert.equal(mail('{姓名}总，您好：\nX'), 'X');
+assert.equal(mail('{姓名}总：\nX'), 'X');
+assert.equal(mail('{姓名}总您好！\nX'), 'X');
+assert.equal(mail('{姓名}总\nX'), 'X');
+assert.equal(mail('{姓名}先生是我们的好朋友'), '先生是我们的好朋友');
+assert.equal(mail('{姓名}老师好！'), '老师好！');
+ok('「{姓名}总有好运」「{姓名}总是…」的「总」是正文不删；「{姓名}总，您好：」「{姓名}总：」照样整段去掉');
+
 console.log(`\n全部通过：${n} 组`);
