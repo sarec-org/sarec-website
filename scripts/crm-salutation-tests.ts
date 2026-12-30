@@ -1,0 +1,76 @@
+/**
+ * 指令 196 节日祝福邮件称呼：纯函数测试（不连库）。
+ * 用法：npx tsx scripts/crm-salutation-tests.ts
+ */
+import assert from 'node:assert/strict';
+import { maskedSalutation, salutationCore, salutationLine } from '@/lib/crm/salutation';
+
+let n = 0;
+const ok = (m: string) => { n++; console.log(`  ✓ ${m}`); };
+const eq = (name: string | null, title: string | null, want: string) => assert.equal(salutationLine(name, title), want, `${name} / ${title}`);
+
+eq('王东', null, '尊敬的王总：您好！');
+eq('谭晓梅', null, '尊敬的谭总：您好！');
+eq('李明', '', '尊敬的李总：您好！');
+eq(' 张 伟 ', null, '尊敬的张总：您好！');
+ok('中文名只取姓称「总」，不猜男女，不用先生 / 女士');
+
+eq('李明', '律师', '尊敬的李律师：您好！');
+eq('王东', '会长', '尊敬的王会长：您好！');
+eq('陈一', '医生', '尊敬的陈医生：您好！');
+eq('刘洋', '教授', '尊敬的刘教授：您好！');
+eq('赵敏', '博士', '尊敬的赵博士：您好！');
+eq('孙丽', '会计师', '尊敬的孙会计师：您好！');
+eq('孙丽', ' 会计师 ', '尊敬的孙会计师：您好！');
+ok('名片职务栏整栏是 会长 / 律师 / 医生 / 教授 / 博士 / 会计师 → 姓＋职务');
+
+eq('王东', '副会长', '尊敬的王总：您好！');
+eq('孙丽', '会计师助理', '尊敬的孙总：您好！');
+eq('李明', '执业律师', '尊敬的李总：您好！');
+eq('李明', 'Lawyer', '尊敬的李总：您好！');
+eq('李明', '总经理', '尊敬的李总：您好！');
+ok('「副会长」「会计师助理」这种对不准的一律退回「总」');
+
+eq('欧阳娜娜', null, '尊敬的欧阳总：您好！');
+eq('司马光', '教授', '尊敬的司马教授：您好！');
+eq('诸葛亮', null, '尊敬的诸葛总：您好！');
+eq('上官婉儿', null, '尊敬的上官总：您好！');
+eq('欧阳', null, '尊敬的欧阳：您好！');
+ok('复姓整个取；只有「欧阳」两个字分不清，用全名');
+
+eq('Rocco Xue', null, '尊敬的 Rocco Xue：您好！');
+eq('Rocco Xue', '律师', '尊敬的 Rocco Xue：您好！');
+eq('xue rocco', null, '尊敬的 xue rocco：您好！');
+eq('王Tony', null, '尊敬的王Tony：您好！');
+eq('小王', null, '尊敬的小王：您好！');
+eq('阿明', null, '尊敬的阿明：您好！');
+eq('老张', null, '尊敬的老张：您好！');
+eq('王', null, '尊敬的王：您好！');
+eq('海阔天空', null, '尊敬的海阔天空：您好！');
+eq('开心果', null, '尊敬的开心果：您好！');
+eq('阿卜杜·热合曼', null, '尊敬的阿卜杜·热合曼：您好！');
+eq('张三丰李四', null, '尊敬的张三丰李四：您好！');
+eq('王东🙂', null, '尊敬的王东🙂：您好！');
+ok('拼音 / 英文名、中英混写、昵称、一个字、分不清姓、太长 → 全名，不加「总」');
+
+eq(null, null, '尊敬的朋友：您好！');
+eq('', '律师', '尊敬的朋友：您好！');
+eq('   ', null, '尊敬的朋友：您好！');
+eq('微信用户', null, '尊敬的朋友：您好！');
+ok('没有姓名 →「尊敬的朋友：您好！」');
+
+for (const x of ['王东', '谭晓梅', 'Rocco Xue', '小王', null, '欧阳娜娜']) {
+  const s = salutationLine(x, null);
+  assert.ok(!/先生|女士|Mr|Ms/.test(s), s);
+  assert.ok(s.startsWith('尊敬的') && s.endsWith('：您好！'), s);
+}
+assert.equal(salutationCore('王东', null), '王总');
+ok('格式统一「尊敬的…：您好！」，从不出现先生 / 女士');
+
+assert.equal(maskedSalutation('王东', null), '尊敬的王总：您好！');
+assert.equal(maskedSalutation('Rocco Xue', null), '尊敬的 R**** X**：您好！');
+assert.equal(maskedSalutation('小王', null), '尊敬的小*：您好！');
+assert.ok(!maskedSalutation('谭晓梅', null).includes('晓梅'));
+ok('回执用的打码：姓＋总 / 职务本来就不带名；全名只留首字');
+
+console.log(`\n全部通过：${n} 组`);

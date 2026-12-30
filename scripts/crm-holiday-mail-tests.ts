@@ -233,12 +233,29 @@ async function main() {
   assert.equal(ov.live, false); assert.equal(ov.preview?.key, 'new_year'); assert.ok(ov.preview?.html.includes('尊敬的王总：您好！'));
   // 指令 196-5：后台给每个收件人显示最终称呼（不带邮箱）
   assert.equal(ov.salutes.length, ov.recipients);
-  assert.ok(ov.salutes.some((x) => x.line === '尊敬的李总：您好！' && x.kind === '姓＋总'));
+  assert.ok(ov.salutes.some((x) => x.line === '尊敬的王总：您好！' && x.kind === '姓＋总'));
   assert.ok(ov.salutes.some((x) => x.line === '尊敬的朋友：您好！' && x.kind === '没有名字'));
   assert.ok(!JSON.stringify(ov.salutes).includes('@'), '称呼清单不带邮箱');
   assert.ok(ov.preview?.html.includes('href="#"'), '后台预览不放真退订链接');
   assert.equal(ov.festivals.find((x) => x.key === 'memorial_day')?.image, null);
   ok('后台：送达 / 退信统计（Resend webhook 回写）、收件人数、这一次的预览');
+
+  // 15a 指令 196：名片职务栏「会长」→「王会长」；后台预览、发给自己同一套；名片隐藏了 / 职务对不准 → 回到「王总」
+  await pool.query(`INSERT INTO member_cards (contact_id, title) VALUES ($1, '会长') ON CONFLICT (contact_id) DO UPDATE SET title = '会长', hidden_at = NULL`, [adminId]);
+  assert.ok((await hm.holidayMailOverview(admin, 'new_year')).preview?.html.includes('>尊敬的王会长：您好！<'), '预览按名片职务');
+  await hm.holidayMailAction(admin, { action: 'test', key: 'new_year' });
+  assert.ok(tests[tests.length - 1].html.includes('>尊敬的王会长：您好！<'), '发给自己按名片职务');
+  await pool.query(`UPDATE member_cards SET title = '副会长' WHERE contact_id = $1`, [adminId]);
+  assert.ok((await hm.holidayMailOverview(admin, 'new_year')).preview?.html.includes('>尊敬的王总：您好！<'), '副会长退回总');
+  await pool.query(`UPDATE member_cards SET title = '会长', hidden_at = now() WHERE contact_id = $1`, [adminId]);
+  assert.ok((await hm.holidayMailOverview(admin, 'new_year')).preview?.html.includes('>尊敬的王总：您好！<'), '名片隐藏了不算');
+  await pool.query(`DELETE FROM member_cards WHERE contact_id = $1`, [adminId]);
+  // 手写的正文第一行不是称呼（没有 {姓名}、没有「您好」）→ 照样在最前面加称呼，原文不丢
+  const own = hm.renderHolidayMail({ subject: 's', body: '新年快乐，万事如意！', festName: '元旦', image: 'https://x/y.jpg', address: 'addr' }, { email: 'a@b.c', name: '谭晓梅' }, { preview: true });
+  assert.ok(own.html.includes('>尊敬的谭总：您好！<') && own.html.includes('新年快乐，万事如意！'));
+  const old = hm.renderHolidayMail({ subject: 's', body: '{姓名}您好！\n\n新年快乐！', festName: '元旦', image: 'https://x/y.jpg', address: 'addr' }, { email: 'a@b.c', name: 'Rocco Xue' }, { preview: true });
+  assert.ok(old.html.includes('>尊敬的 Rocco Xue：您好！<') && !old.html.includes('Rocco Xue您好'));
+  ok('名片职务「会长」→ 王会长（预览 / 发给自己同一套）；副会长、名片隐藏 → 王总；手写正文也加称呼、原文不丢');
 
   // 15 默认选中的「这一次」= 下一个开着的节日
   const ov2 = await hm.holidayMailOverview(admin);

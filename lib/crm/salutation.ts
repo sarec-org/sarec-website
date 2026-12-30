@@ -48,9 +48,12 @@ export function salutationCore(name: string | null | undefined, title?: string |
   return `${surname}${word}`;
 }
 
+/** 英文名前空一格：「尊敬的 Rocco Xue：您好！」（照指令 196 的写法） */
+const gap = (core: string) => (/^[A-Za-z]/.test(core) ? ' ' : '');
+
 export function salutationLine(name: string | null | undefined, title?: string | null): string {
   const core = salutationCore(name, title);
-  return `尊敬的${core}：您好！`;
+  return `尊敬的${gap(core)}${core}：您好！`;
 }
 
 /** 正文第一行是不是「称呼行」（默认的「{姓名}，您好：」或手写的「…您好…」）：是的话整行换成按规则算出的称呼 */
@@ -65,5 +68,5 @@ export function maskedSalutation(name: string | null | undefined, title?: string
   if (core === '朋友' || core !== n) return `尊敬的${core}：您好！`;
   // 全名：留第一个字（或第一个词的首字母），其余打码
   const masked = /^[㐀-鿿]/.test(n) ? n[0] + '*'.repeat(Math.max(1, Array.from(n).length - 1)) : n.split(' ').map((w) => (w ? w[0] + '*'.repeat(Math.max(1, w.length - 1)) : w)).join(' ');
-  return `尊敬的${masked}：您好！`;
+  return `尊敬的${gap(masked)}${masked}：您好！`;
 }
