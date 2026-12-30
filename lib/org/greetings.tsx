@@ -22,12 +22,12 @@ import { CrmError } from '@/lib/crm/events';
 import { msgSecCheck } from '@/lib/crm/contentSec';
 import { profileCompany } from '@/lib/crm/cards';
 import { bannedWord } from './texts';
-import { LARGE, fetchTemplateImage, getTemplate, imgUrl } from './posterTemplates';
+import { LARGE, fetchTemplateImage, getTemplate, imgUrl, type PosterTemplate } from './posterTemplates';
 import { dateLabel, daysBetween, festivalsAt, laToday, type FestivalAt } from './festivals';
 import { clean } from './posterRender';
 import { renderBand, renderPhoto, type Portrait } from './greetingArt';
 import { plaqueOf, renderPlaque } from './greetingPlaqueArt';
-import { cleanBase, renderSign2 } from './greetingSignArt';
+import { baseOf, cleanBase, renderSign2 } from './greetingSignArt';
 import { fetchPortrait, portraitOf } from '@/lib/crm/portrait';
 import { getContactInfo } from '@/lib/crm/contactInfo';
 
@@ -89,7 +89,7 @@ export async function greetingList(base: string, today: string = laToday()) {
         return {
           key: c.key, name: c.name, date: f?.date ?? c.date, dateLabel: dateLabel(today, f?.date ?? c.date), festival: f?.key ?? null, inWindow: f?.inWindow ?? false,
           inHome: f?.inHome ?? false,
-          items: (by.get(c.key) ?? []).map((t) => ({ id: t.id, name: t.name, thumb: imgUrl(base, t.id, t.version, 't'), large: imgUrl(base, t.id, t.version, 'l') }))
+          items: (by.get(c.key) ?? []).map((t) => ({ id: t.id, name: t.name, thumb: imgUrl(base, t.id, greetImgVer(t), 't'), large: imgUrl(base, t.id, greetImgVer(t), 'l') }))
         };
       });
   // 指令 86 首页栏目「★ 节日祝福」：只在节日的首页窗口 [D − home_before_days, D + 节后天数] 里出现（V171-2）；
@@ -174,6 +174,32 @@ async function fetchLogo(url: string | null, px: number): Promise<Buffer | null>
   } catch {
     return null;
   }
+}
+
+/**
+ * 指令 190-4：有去牌匾新底图的祝福模板，选图时的小图 / 大图换成新底图的样子（纯祝福版出图再缩到原尺寸），选的和出来的一致。
+ * 地址里的版本号加「g」（如 3g）：小程序每次都重新取清单，拿到新地址就下新图；老地址的长期缓存不受影响。不改小程序、不改数据库。
+ */
+export const greetImgVer = (t: { id: string; version: number }) => (baseOf(t.id) ? `${t.version}g` : String(t.version));
+const previewCache = new Map<string, Promise<Buffer | null>>();
+/** 新底图样子的选图小图（t）/ 大图（l）；原底图对不上新底图（模板换过图）→ null，调用方给老图 */
+export function greetPreview(t: Pick<PosterTemplate, 'id' | 'version' | 'image_url' | 'thumb_url'>, size: 't' | 'l'): Promise<Buffer | null> {
+  const key = `${t.id}:${t.version}:${size}`;
+  let p = previewCache.get(key);
+  if (!p) {
+    p = (async () => {
+      if (!baseOf(t.id)) return null;
+      const orig = await fetchTemplateImage(t, 'l');
+      if (!(await cleanBase(t.id, orig))) return null;
+      const png = await renderGreeting({ image: orig, style: 'plain', card: { name: null, company: null, title: null, avatarUrl: null, logoUrl: null, phone: null }, line: null, logo: null, portrait: null, templateId: t.id, categoryKey: null });
+      const m = await sharp(await fetchTemplateImage(t, size)).metadata();
+      return sharp(png).resize(m.width, m.height, { fit: 'cover' }).jpeg({ quality: size === 't' ? 82 : 88, mozjpeg: true }).toBuffer();
+    })();
+    p.catch(() => previewCache.delete(key));
+    previewCache.set(key, p);
+    if (previewCache.size > 64) previewCache.delete(previewCache.keys().next().value as string);
+  }
+  return p;
 }
 
 export type GreetRenderInput = { image: Buffer; style: GreetStyle; card: GreetCard; line: string | null; logo: Buffer | null; portrait?: Portrait | null; categoryKey?: string | null; templateId?: string | null };

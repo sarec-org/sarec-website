@@ -138,9 +138,9 @@ export function signParts(o: SignInput2, F: Pick<Fonts2, 'mQ'>, shortCo = false)
     const m = head.match(CLOSING);
     if (m) {
       const w = m[2] + punct;
-      if (!m[1]) return [{ t: w, kind: 'jh', brush: brush(w) }];
+      if (!m[1]) return [{ t: w, kind: 'jh', brush: brush(m[2]) }];
       head = m[1].trim();
-      tail = [{ t: w, kind: 'jh', brush: brush(w) }];
+      tail = [{ t: w, kind: 'jh', brush: brush(m[2]) }];   // 回归 R188-19：毛笔看客套词本身，结尾半角标点不拖成楷体
     } else if (punct) head = line;
     if (name && head === name) return [nm(name), ...tail];
     if (name && head.endsWith(' ' + name)) return [coP(head.slice(0, -name.length - 1).trim()), nm(name), ...tail];
@@ -197,13 +197,14 @@ export function planSign2(F: Fonts2, o0: SignInput2): SignPlan {
   const none = { k: 1, clamp: false, spacing: null, line: SIGN2.line, width: 0, short: false, dropped: false, needShort: false };
   if (!full.length) return { parts: [], ...none };
   const hasCo = full.some((p) => p.kind === 'co');
-  const a = fit(F, full, hasCo ? SIGN2.coMin / SIGN2.co : SIGN2.minPx / SIGN2.name);
+  // 回归 R188-17：没公司时按最小的那段（敬贺 78）定下限，敬贺不缩到 24 以下
+  const a = fit(F, full, hasCo ? SIGN2.coMin / SIGN2.co : SIGN2.minPx / Math.min(...full.map(sizeOf)));
   if (a) return { ...none, ...a };
   const sh = signParts(o, F, true);
   const changed = sh.map((p) => p.t).join('|') !== full.map((p) => p.t).join('|');
   const parts = changed ? sh : full;
   if (changed) {
-    const b = fit(F, sh, hasCo ? SIGN2.coMin / SIGN2.co : SIGN2.minPx / SIGN2.name);
+    const b = fit(F, sh, hasCo ? SIGN2.coMin / SIGN2.co : SIGN2.minPx / Math.min(...sh.map(sizeOf)));
     if (b) return { ...none, ...b, short: true };
   }
   // 各自缩到 24（k 一直降到最大的字也到 24）
@@ -223,6 +224,8 @@ export function planSign2(F: Fonts2, o0: SignInput2): SignPlan {
   }
   if (d) return { ...none, ...d, short: changed, dropped: one.length < parts.length, needShort: true };
   // 一段 24 号还放不下（几乎不会：中文约 38 字、英文约 70 字）：再往下缩，不切字
+  // 回归 R188-17：到这一步还剩「姓名 敬贺」两段 → 只留姓名再缩
+  if (one.length > 1 && one.some((p) => p.kind === 'name')) one.splice(0, one.length, ...one.filter((p) => p.kind === 'name'));
   let k = SIGN2.minPx / Math.max(...one.map(sizeOf));
   while (k > 0.05 && lineWidth(F, one, k, 1, SIGN2.lineShort) > SIGN2.maxW) k = Math.round((k - 0.01) * 100) / 100;
   return { ...none, parts: one, k, spacing: 1, line: SIGN2.lineShort, width: lineWidth(F, one, k, 1, SIGN2.lineShort), short: changed, dropped: one.length < parts.length, needShort: true };
@@ -236,7 +239,29 @@ export function planSign2(F: Fonts2, o0: SignInput2): SignPlan {
 type PicAdj = { cx?: number; scale?: number; none?: boolean };
 export const PIC2_ADJ: Record<string, { personal?: PicAdj; big?: PicAdj }> = {
   'e1522515-df73-4f74-b0f2-3d5157a3c881': { personal: { cx: 200 }, big: { cx: 200 } }, // springfest-1：往左挪，露出羊后腿
-  'c8f8a3dc-7614-4e1a-9be8-92081a0719f9': { personal: { cx: 900, scale: 0.85 }, big: { cx: 930, scale: 0.85 } } // springfest-3：往右挪、缩小，羊头整个露出来
+  'c8f8a3dc-7614-4e1a-9be8-92081a0719f9': { personal: { cx: 900, scale: 0.85 }, big: { cx: 930, scale: 0.85 } }, // springfest-3：往右挪、缩小，羊头整个露出来
+  '4dbe9526-1545-42a5-bfed-a3cf4bb9c315': { personal: { cx: 900, scale: 0.85 }, big: { cx: 900, scale: 0.85 } }, // dragon-boat-1：往右挪，露出粽子篮（指令 190-3）
+  '70b1cb87-16bd-48b0-b81b-d8665b558ab5': { personal: { cx: 900, scale: 0.85 }, big: { cx: 900, scale: 0.85 } }, // lantern-1：往右挪，露出汤圆碗（指令 190-3）
+  '00866e3b-d1e8-4952-8a46-a83a9628979c': { personal: { cx: 180, scale: 0.85 }, big: { cx: 180, scale: 0.85 } }, // lantern-3：往左挪，露出汤圆碗（指令 190-3）
+  '21411fca-2741-46ce-8c27-8e2a4a309223': { personal: { cx: 960, scale: 0.85 }, big: { cx: 960, scale: 0.85 } }, // mid-autumn-1：往右挪，露出月饼和月亮（指令 190-3）
+  'f170a0c9-0b7d-47a4-8f9f-112e68c3c4ca': { personal: { cx: 130, scale: 0.85 }, big: { cx: 130, scale: 0.85 } }, // mid-autumn-3：往左挪，露出月饼盒（指令 190-3）
+  '0e27075f-2468-4fb0-9de8-b2426e257c6c': { personal: { cx: 900, scale: 0.85 }, big: { cx: 900, scale: 0.85 } }, // prenewyear-1：往右挪，露出腊八粥碗（指令 190-3）
+  '96d50413-b9f4-4312-994e-51dfe9193993': { personal: { cx: 920, scale: 0.85 }, big: { cx: 920, scale: 0.85 } }, // prenewyear-2：往右挪，露出粥罐（指令 190-3）
+  'b032fcc2-ff04-4098-b27f-2cff55c8c682': { personal: { cx: 920, scale: 0.85 }, big: { cx: 920, scale: 0.85 } }, // mothers-day-1：往右挪，露出花束（指令 190-3）
+  'fde6fcd8-2b57-43fd-8e77-22c4a41003a3': { personal: { cx: 920, scale: 0.85 }, big: { cx: 920, scale: 0.85 } }, // mothers-day-3：往右挪，露出花瓶（指令 190-3）
+  'd941f2bb-9a33-4aa3-b0ab-47a836d5aa9e': { personal: { cx: 930, scale: 0.85 }, big: { cx: 930, scale: 0.85 } }, // mothers-day-5：往右挪，露出花瓶（指令 190-3）
+  'c8520623-6398-479c-bfbf-95eb355dd3ce': { personal: { cx: 930, scale: 0.85 }, big: { cx: 930, scale: 0.85 } }, // womens-day-4：往右挪，露出花瓶（指令 190-3）
+  '0a8d6c95-9ee2-47a1-a6b6-dfca9cd9438b': { personal: { cx: 150, scale: 0.85 }, big: { cx: 150, scale: 0.85 } }, // valentines-6：往左挪，露出巧克力和玫瑰（指令 190-3）
+  '747371e2-74ce-45e6-be04-45d6691807ea': { personal: { cx: 930, scale: 0.85 }, big: { cx: 930, scale: 0.85 } }, // thanks-1：往右挪，露出花束（指令 190-3）
+  '59721af8-958c-4788-9ad3-5e8a04e3c9e0': { personal: { cx: 940, scale: 0.85 }, big: { cx: 940, scale: 0.85 } }, // memorial-day-4：往右挪，露出花环（指令 190-3）
+  'da46537c-b60a-4f16-9040-62d2c9814ceb': { personal: { none: true }, big: { none: true } }, // winter-solstice-3：汤圆碗、饺子占满两边，挪不开，不放人像（指令 190-3）
+  'e928c9e1-9986-434d-857a-e2447b2992f3': { personal: { cx: 940, scale: 0.85 }, big: { cx: 940, scale: 0.85 } }, // veterans-day-2：往右挪，露出花束（指令 190-3）
+  'ae4d3727-97fd-43c3-adc7-aec349e942e1': { personal: { none: true }, big: { none: true } }, // housewarming-2：盆栽、钥匙、小房子占满，挪不开，不放人像（指令 190-3）
+  'b533ec0a-04e5-43da-8d77-67982de9f86d': { personal: { cx: 960, scale: 0.85 }, big: { cx: 930, scale: 0.85 } }, // easter-2：往右挪，露出两只兔子；脸整个在画面里（指令 190-3，回归 R160-1：cx 1010 头被右边切掉）
+  'a28db072-61de-456b-b1fe-17a48e2186a4': { personal: { cx: 140, scale: 0.85 }, big: { cx: 140, scale: 0.85 } }, // childrens-day-4：往左挪，露出小熊（指令 190-3）
+  '0317ad63-9a1d-4c17-9754-055cebdb1722': { personal: { cx: 950, scale: 0.85 }, big: { cx: 950, scale: 0.85 } }, // opening-3：往右挪，露出狮头（指令 190-3）
+  '6f058a36-7806-4e69-9c5f-a014d8966f0a': { personal: { cx: 640, scale: 0.85 }, big: { cx: 640, scale: 0.85 } }, // double-ninth-5：放到花瓶和茶壶中间（指令 190-3）
+  'd635a8c5-8d74-4eae-9e63-5efd6541c9f6': { personal: { cx: 900, scale: 0.85 }, big: { cx: 900, scale: 0.85 } }, // easter-5：往右挪，露出兔子（指令 190-3）
 };
 export function picAdj(templateId: string, big = false): PicAdj {
   return PIC2_ADJ[templateId]?.[big ? 'big' : 'personal'] ?? {};
@@ -302,7 +327,7 @@ type Ink = { dark: boolean; darkInk: string; lineC: string; lineC0: string };
 /** 落款一行。mode：shadow 投影层 / gold 字层 / probe 测试用（只把第 visible 段画成白字，其余透明，不画细线） */
 function signRow(plan: SignPlan, y: number, ink: Ink, mode: 'shadow' | 'gold' | 'probe', visible = -1) {
   const plainStyle = (p: Part) => ({
-    flexShrink: 0, fontFamily: p.brush ? 'MaShanZheng' : 'LXGWWenKai', fontSize: pxOf(p, plan.k, plan.clamp), lineHeight: 1.3, whiteSpace: 'nowrap' as const,
+    flexShrink: 0, fontFamily: p.brush ? 'MaShanZheng, LXGWWenKai' : 'LXGWWenKai', fontSize: pxOf(p, plan.k, plan.clamp), lineHeight: 1.3, whiteSpace: 'nowrap' as const,
     letterSpacing: plan.spacing ?? spacingOf(p), paddingRight: p.kind === 'co' ? 0 : SIGN2.namePad,
     // 毛笔字往下挪，和楷体公司名上下居中（指令 189-1）
     ...(p.brush ? { position: 'relative' as const, top: Math.round(pxOf(p, plan.k, plan.clamp) * SIGN2.brushDy) } : {})
