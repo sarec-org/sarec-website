@@ -24,7 +24,7 @@ import { getSetting, setSetting } from './orders';
 import { audit } from './staff';
 import { ORG_ADDRESS_DEFAULT, audience, bodyHtml, bodyText, listUnsubHeaders, mailBase, personalize, quotaAlert, quotaState, unsubUrl, type Recipient } from './newsletter';
 import { TZ, laToday } from '@/lib/org/festivals';
-import { salutationCore, salutationLine, stripSalutation } from './salutation';
+import { fillName, salutationCore, salutationLine, stripSalutation } from './salutation';
 
 export const ORG_NAME = '中美房地产商会';
 export const ORG_SIGN = '中美房地产商会 敬贺';
@@ -141,7 +141,7 @@ type Who = Pick<Recipient, 'name' | 'email'> & { title?: string | null };
 export function renderHolidayMail(p: MailParts, r: Who, opts: { test?: boolean; preview?: boolean } = {}) {
   // 称呼（指令 196）：按规则算一行称呼放最前面；正文里手写的称呼（带 {姓名} 或短「您好」行）去掉，祝福原文留下（回归 R161 P2-1）
   const salutation = salutationLine(r.name, r.title);
-  const rest = personalize(stripSalutation(p.body), { name: r.name, company: null, lastEvent: null }, 'body').replace(/^\s*您好，\n?/, '').trim();
+  const rest = personalize(fillName(stripSalutation(p.body), r.name, r.title), { name: r.name, company: null, lastEvent: null }, 'body').trim();
   const unsub = opts.preview ? '#' : unsubUrl(r.email);
   const subject = (opts.test ? '【测试】' : '') + p.subject;
   const html = `<!doctype html><html><body style="margin:0;background:#F4F1EA;font-family:-apple-system,'PingFang SC','Helvetica Neue',Arial,sans-serif;color:#1F2A36">
@@ -396,7 +396,7 @@ export async function holidayMailOverview(s: Staff, key?: string | null) {
     .map((r) => {
       const title = titles.get(r.contactId) ?? null;
       const core = salutationCore(r.name, title);
-      const kind = core === '朋友' ? '没有名字' : core === (r.name ?? '').replace(/\s+/g, ' ').trim() ? '用全名' : core.endsWith('总') ? '姓＋总' : '姓＋职务';
+      const kind = core === '朋友' ? '没有名字' : core === (r.name ?? '').replace(/\s+/g, ' ').trim() ? '用全名' : /[总總]$/.test(core) ? '姓＋总' : '姓＋职务';
       return { name: r.name ?? '（没有名字）', title, line: salutationLine(r.name, title), kind };
     })
     .sort((a, b) => a.kind.localeCompare(b.kind, 'zh') || a.name.localeCompare(b.name, 'zh'));

@@ -3,7 +3,7 @@
  * 用法：npx tsx scripts/crm-salutation-tests.ts
  */
 import assert from 'node:assert/strict';
-import { maskedSalutation, salutationCore, salutationLine, stripSalutation } from '@/lib/crm/salutation';
+import { fillName, maskedSalutation, salutationCore, salutationLine, stripSalutation } from '@/lib/crm/salutation';
 
 let n = 0;
 const ok = (m: string) => { n++; console.log(`  ✓ ${m}`); };
@@ -74,11 +74,11 @@ assert.ok(!maskedSalutation('谭晓梅', null).includes('晓梅'));
 ok('回执用的打码：姓＋总 / 职务本来就不带名；全名只留首字');
 
 // 回归 R161 P2-2 / P3-5 / P3-7：繁体名、繁体职务、「微信用户1」
-eq('陳大文', null, '尊敬的陳总：您好！');
-eq('黃志明', null, '尊敬的黃总：您好！');
+eq('陳大文', null, '尊敬的陳總：您好！');
+eq('黃志明', null, '尊敬的黃總：您好！');
 eq('張偉', '律師', '尊敬的張律師：您好！');
 eq('劉德華', '醫生', '尊敬的劉醫生：您好！');
-eq('歐陽娜娜', null, '尊敬的歐陽总：您好！');
+eq('歐陽娜娜', null, '尊敬的歐陽總：您好！');
 eq('微信用户1', null, '尊敬的朋友：您好！');
 eq('微信用戶', null, '尊敬的朋友：您好！');
 ok('繁体姓（陳 黃 張 劉 歐陽…）照样「姓＋总」；繁体职务（律師、醫生）照认；「微信用户1」「微信用戶」当没名字');
@@ -93,5 +93,26 @@ assert.equal(stripSalutation('您好：\n恭贺新禧'), '恭贺新禧');
 assert.equal(stripSalutation('各位朋友，您好！\n恭贺新禧'), '恭贺新禧');
 assert.equal(stripSalutation('\n\n新年快乐'), '\n\n新年快乐');
 ok('手写称呼去掉；「祝您好运连连」「祝您好事成双」这类祝福不当称呼，原样保留；称呼和祝福写在同一行的，祝福留下');
+
+// 回归 R161 P2-3：{姓名} 前后有别的字，不能切出「：您好！」「！」这种残片
+const mail = (b: string, n: string | null = '王东') => fillName(stripSalutation(b), n, null).trim();
+assert.equal(mail('尊敬的{姓名}：您好！\n新年快乐，阖家幸福！'), '新年快乐，阖家幸福！');
+assert.equal(mail('{姓名}：\n万事如意'), '万事如意');
+assert.equal(mail('尊敬的{姓名}：\n万事如意'), '万事如意');
+assert.equal(mail('{姓名}总，您好：\n万事如意'), '万事如意');
+assert.equal(mail('{姓名}先生/女士，您好：\n万事如意'), '万事如意');
+assert.equal(mail('亲爱的{姓名}，新年快乐！'), '新年快乐！');
+assert.equal(mail('新年快乐，{姓名}！\n万事如意'), '新年快乐，王总！\n万事如意');
+assert.equal(mail('商会向{姓名}致以诚挚问候！'), '商会向王总致以诚挚问候！');
+assert.equal(mail('商会向{姓名}致以诚挚问候！', null), '商会向朋友致以诚挚问候！');
+assert.equal(mail('新年快乐！\n祝{姓名}万事如意'), '新年快乐！\n祝王总万事如意');
+for (const b of ['尊敬的{姓名}：您好！\nX', '新年快乐，{姓名}！', '{姓名}：\nX', '{姓名}总，您好：\nX']) assert.ok(!/^[：:！!，,、。]/.test(mail(b)), b);
+ok('称呼写法各种各样都只去掉称呼那段，不留「：您好！」「！」残片；不在称呼位置的 {姓名} 换成「王总」，不直呼全名');
+
+// 回归 R161 P3-9
+assert.equal(stripSalutation('祝您好！'), '祝您好！');
+assert.equal(stripSalutation('新春快乐祝您好'), '新春快乐祝您好');
+assert.equal(stripSalutation('尊敬的中美房地产商会全体会员朋友们，您好！\n恭贺新禧'), '恭贺新禧');
+ok('「祝您好！」是祝福不删；长一点的「…朋友们，您好！」问候行照样去掉，不会出两行称呼');
 
 console.log(`\n全部通过：${n} 组`);

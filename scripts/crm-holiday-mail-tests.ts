@@ -256,7 +256,7 @@ async function main() {
   const old = hm.renderHolidayMail({ subject: 's', body: '{姓名}您好！\n\n新年快乐！', festName: '元旦', image: 'https://x/y.jpg', address: 'addr' }, { email: 'a@b.c', name: 'Rocco Xue' }, { preview: true });
   assert.ok(old.html.includes('>尊敬的 Rocco Xue：您好！<') && !old.html.includes('Rocco Xue您好'));
   const lucky = hm.renderHolidayMail({ subject: 's', body: '值此新年之际，祝您好运连连、阖家幸福！', festName: '元旦', image: 'https://x/y.jpg', address: 'addr' }, { email: 'a@b.c', name: '陳大文' }, { preview: true });
-  assert.ok(lucky.html.includes('>尊敬的陳总：您好！<') && lucky.html.includes('祝您好运连连') && lucky.text.includes('祝您好运连连'), '回归 R161 P2-1/P2-2');
+  assert.ok(lucky.html.includes('>尊敬的陳總：您好！<') && lucky.html.includes('祝您好运连连') && lucky.text.includes('祝您好运连连'), '回归 R161 P2-1/P2-2');
   ok('名片职务「会长」→ 王会长（预览 / 发给自己同一套）；副会长、名片隐藏 → 王总；手写正文也加称呼、原文不丢');
 
   // 15 默认选中的「这一次」= 下一个开着的节日
