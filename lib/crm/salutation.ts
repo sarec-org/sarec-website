@@ -69,15 +69,17 @@ export function salutationLine(name: string | null | undefined, title?: string |
 const GREET_TAIL = /^(.*?)([，,：:、\s]*)(?:您好|你好|大家好)([，,：:！!。]?)$/;
 // 称呼对象（回归 R161 P2-6/P2-7）：拿不准就当正文留下（多一句问候只是小毛病，删掉祝福是大毛病）
 // - 以 们 / 会员 / 朋友 / 来宾… 结尾，最多 20 个字，不带祝福字眼，也不带「有 和 让 向 我们 感恩 携手 与」这类正文字眼
-// - 并且以 各位 / 全体 / 诸位 / 尊敬的 / 亲爱的 / 敬爱的 / 致 开头，或者本身很短（≤ 6 个字，如「女士们」「朋友们」）
+// - 并且以 各位 / 全体 / 诸位 / 尊敬的 / 亲爱的 / 敬爱的 / 致 开头（「致谢」「致敬」不算），或者本身就是「女士们」「朋友们」这种纯称呼
 const ADDR_END = /(?:们|会员|朋友|同仁|同事|家人|嘉宾|来宾|领导|伙伴|先生|女士|各位)$/;
-const ADDR_HEAD = /^(?:各位|全体|诸位|尊敬的|亲爱的|敬爱的|致)/;
+const ADDR_HEAD = /^(?:各位|全体|诸位|尊敬的|亲爱的|敬爱的|致(?![谢敬以]))/;
+// 短的只认纯称呼对象（回归 R161 P2-8：「加油伙伴们」「辛苦了同事们」「爱你们」是正文）
+const ADDR_SHORT = /^(?:我的|老|亲爱的)?(?:女士|先生|朋友|伙伴|同事|家人|会员|同仁|嘉宾|来宾|领导)们?$/;
 const BLESS_WORDS = /快乐|新年|新春|春节|佳节|节日|恭贺|恭喜|祝|贺|吉祥|安康|如意|新禧|顺利|幸福|健康|之际|感谢|谢谢|拜年|有|和|让|向|我们|感恩|携手|与/;
 const ADDR_EN = /^(?:ladies and gentlemen|dear all|dear friends|dear members|hi all|hello all|everyone|all)$/i;
 function isAddressee(seg: string): boolean {
   if (ADDR_EN.test(seg)) return true;
   const n = Array.from(seg).length;
-  return n > 0 && n <= 20 && ADDR_END.test(seg) && !BLESS_WORDS.test(seg) && (ADDR_HEAD.test(seg) || n <= 6);
+  return n > 0 && n <= 20 && ADDR_END.test(seg) && !BLESS_WORDS.test(seg) && (ADDR_HEAD.test(seg) || ADDR_SHORT.test(seg));
 }
 const SEPS = ['，', ',', '：', ':', '、', '；', ';', '！', '!', '。'];
 /**

@@ -162,4 +162,11 @@ assert.equal(stripSalutation('新春佳节，商会全体同仁向各位嘉宾�
 assert.equal(stripSalutation('新年快乐；各位会员：您好。'), '新年快乐。');
 ok('几段称呼对象连着写（女士们，先生们，大家好！）整行去掉；正文里碰巧以「会员」「伙伴们」结尾的句子不删');
 
+// 回归 R161 P2-8：短的正文不当称呼对象删
+assert.equal(stripSalutation('新的一年，加油伙伴们，您好！'), '新的一年，加油伙伴们！');
+for (const x of ['辛苦了同事们', '爱你们', '致谢各位', '致敬各位']) assert.equal(stripSalutation(`新年快乐，${x}，您好！`), `新年快乐，${x}！`, x);
+assert.equal(stripSalutation('朋友们，您好！\nX'), 'X');
+assert.equal(stripSalutation('致各位会员：您好！\nX'), 'X');
+ok('「加油伙伴们」「辛苦了同事们」「爱你们」「致谢各位」是正文，不删；「朋友们」「致各位会员」照样去掉');
+
 console.log(`\n全部通过：${n} 组`);
