@@ -24,7 +24,7 @@ import { getSetting, setSetting } from './orders';
 import { audit } from './staff';
 import { ORG_ADDRESS_DEFAULT, audience, bodyHtml, bodyText, listUnsubHeaders, mailBase, personalize, quotaAlert, quotaState, unsubUrl, type Recipient } from './newsletter';
 import { TZ, laToday } from '@/lib/org/festivals';
-import { isSalutationLine, salutationCore, salutationLine } from './salutation';
+import { salutationCore, salutationLine, stripSalutation } from './salutation';
 
 export const ORG_NAME = '中美房地产商会';
 export const ORG_SIGN = '中美房地产商会 敬贺';
@@ -139,12 +139,9 @@ type Who = Pick<Recipient, 'name' | 'email'> & { title?: string | null };
 
 /** 一封邮件：称呼（第一行）→ 祝福图 → 祝福语；页脚一键退订 ＋ 商会地址。preview：退订链接用 #（后台预览） */
 export function renderHolidayMail(p: MailParts, r: Who, opts: { test?: boolean; preview?: boolean } = {}) {
-  // 称呼（指令 196）：正文第一行是称呼行（带 {姓名} 或「您好」）→ 整行换成按规则算出的称呼；不是 → 在最前面加一行称呼
-  const raw = p.body.split('\n');
-  const i = raw.findIndex((l) => l.trim() !== '');
+  // 称呼（指令 196）：按规则算一行称呼放最前面；正文里手写的称呼（带 {姓名} 或短「您好」行）去掉，祝福原文留下（回归 R161 P2-1）
   const salutation = salutationLine(r.name, r.title);
-  const restRaw = i >= 0 && isSalutationLine(raw[i]) ? raw.slice(i + 1).join('\n') : p.body;
-  const rest = personalize(restRaw, { name: r.name, company: null, lastEvent: null }, 'body').replace(/^\s*您好，\n?/, '').trim();
+  const rest = personalize(stripSalutation(p.body), { name: r.name, company: null, lastEvent: null }, 'body').replace(/^\s*您好，\n?/, '').trim();
   const unsub = opts.preview ? '#' : unsubUrl(r.email);
   const subject = (opts.test ? '【测试】' : '') + p.subject;
   const html = `<!doctype html><html><body style="margin:0;background:#F4F1EA;font-family:-apple-system,'PingFang SC','Helvetica Neue',Arial,sans-serif;color:#1F2A36">

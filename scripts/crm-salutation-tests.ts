@@ -3,7 +3,7 @@
  * 用法：npx tsx scripts/crm-salutation-tests.ts
  */
 import assert from 'node:assert/strict';
-import { maskedSalutation, salutationCore, salutationLine } from '@/lib/crm/salutation';
+import { maskedSalutation, salutationCore, salutationLine, stripSalutation } from '@/lib/crm/salutation';
 
 let n = 0;
 const ok = (m: string) => { n++; console.log(`  ✓ ${m}`); };
@@ -72,5 +72,26 @@ assert.equal(maskedSalutation('Rocco Xue', null), '尊敬的 R**** X**：您好�
 assert.equal(maskedSalutation('小王', null), '尊敬的小*：您好！');
 assert.ok(!maskedSalutation('谭晓梅', null).includes('晓梅'));
 ok('回执用的打码：姓＋总 / 职务本来就不带名；全名只留首字');
+
+// 回归 R161 P2-2 / P3-5 / P3-7：繁体名、繁体职务、「微信用户1」
+eq('陳大文', null, '尊敬的陳总：您好！');
+eq('黃志明', null, '尊敬的黃总：您好！');
+eq('張偉', '律師', '尊敬的張律師：您好！');
+eq('劉德華', '醫生', '尊敬的劉醫生：您好！');
+eq('歐陽娜娜', null, '尊敬的歐陽总：您好！');
+eq('微信用户1', null, '尊敬的朋友：您好！');
+eq('微信用戶', null, '尊敬的朋友：您好！');
+ok('繁体姓（陳 黃 張 劉 歐陽…）照样「姓＋总」；繁体职务（律師、醫生）照认；「微信用户1」「微信用戶」当没名字');
+
+// 回归 R161 P2-1：正文里手写称呼去掉，祝福原文一个字不丢
+assert.equal(stripSalutation('{姓名}，您好：\n\n新年快乐！'), '\n新年快乐！');
+assert.equal(stripSalutation('值此新年之际，祝您好运连连、阖家幸福！'), '值此新年之际，祝您好运连连、阖家幸福！');
+assert.equal(stripSalutation('祝您好事成双！'), '祝您好事成双！');
+assert.equal(stripSalutation('{姓名}，新年快乐！祝您阖家幸福。'), '新年快乐！祝您阖家幸福。');
+assert.equal(stripSalutation('亲爱的{姓名}，您好！\n恭贺新禧'), '恭贺新禧');
+assert.equal(stripSalutation('您好：\n恭贺新禧'), '恭贺新禧');
+assert.equal(stripSalutation('各位朋友，您好！\n恭贺新禧'), '恭贺新禧');
+assert.equal(stripSalutation('\n\n新年快乐'), '\n\n新年快乐');
+ok('手写称呼去掉；「祝您好运连连」「祝您好事成双」这类祝福不当称呼，原样保留；称呼和祝福写在同一行的，祝福留下');
 
 console.log(`\n全部通过：${n} 组`);
