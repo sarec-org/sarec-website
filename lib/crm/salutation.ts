@@ -108,7 +108,7 @@ function greeting(line: string): string | null | undefined {
 
 // {姓名} 前面只许是称呼用语，后面紧跟的「总 / 先生 / 女士」「：您好！」都算称呼的一部分（回归 R161 P2-3）
 const HEAD_OK = /^\s*(?:尊敬的|亲爱的|敬爱的|致|Dear|Hi|Hello|To)?\s*$/i;
-const TAIL_SAL = /^\s*(?:(?:总|總|先生\/女士|先生|女士|老师)(?=\s*(?:[，,、：:！!。]|您好|你好|$)))?\s*[，,、：:！!。]?\s*(?:(?:您好|你好)(?=[，,、：:！!。\s]|$))?\s*[，,、：:！!。]*\s*/;  // 「总」后面要跟标点 / 您好 / 行尾才算称谓（ChatGPT r2：「{姓名}总有好运」的「总」是正文）；「您好运连连」的「您好」不算问候（P3-10）
+const TAIL_SAL = /^\s*(?:(?:总|總)(?![有是会能要在算归之裁经监部们])|先生\/女士|(?:先生|女士|老师)(?![们傅有是会能要在算]))?\s*[，,、：:！!。]?\s*(?:(?:您好|你好|好)(?=[，,、：:！!。\s]|$))?\s*[，,、：:！!。]*\s*/;  // 「总」默认算称谓，后面接「有 是 会 裁 经…」才是正文（ChatGPT r2：「{姓名}总有好运」；回归 R161 P2-9：「{姓名}总新年快乐」的「总」要去掉）；「您好运连连」的「您好」不算问候（P3-10）
 
 /**
  * 正文去掉手写的称呼，留下祝福（称呼由 salutationLine 另算，放在最前面）：
@@ -122,6 +122,9 @@ export function stripSalutation(body: string): string {
   if (i < 0) return body;
   const line = lines[i].trim();
   let keep: string | null = line;
+  // 「{姓名}先生是我们的好朋友」：先生/女士是句子的主语，不是称呼——整行留下，换成「{姓名}是…」（发信时成「王总是…」，不出现先生女士）
+  const subj = /\{姓名\}\s*(?:先生\/女士|先生|女士)(?=[有是会能要在算])/g;
+  if (subj.test(line)) return [...lines.slice(0, i), line.replace(subj, '{姓名}'), ...lines.slice(i + 1)].join('\n');
   const at = line.indexOf('{姓名}');
   if (at >= 0) {
     if (HEAD_OK.test(line.slice(0, at))) keep = line.slice(at + 4).replace(TAIL_SAL, '').trim() || null;
