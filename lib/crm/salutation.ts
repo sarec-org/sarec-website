@@ -108,7 +108,11 @@ function greeting(line: string): string | null | undefined {
 
 // {姓名} 前面只许是称呼用语，后面紧跟的「总 / 先生 / 女士」「：您好！」都算称呼的一部分（回归 R161 P2-3）
 const HEAD_OK = /^\s*(?:尊敬的|亲爱的|敬爱的|致|Dear|Hi|Hello|To)?\s*$/i;
-const TAIL_SAL = /^\s*(?:(?:总|總)(?![有是会能要在算归之裁经监部们])|先生\/女士|(?:先生|女士|老师)(?![们傅有是会能要在算]))?\s*[，,、：:！!。]?\s*(?:(?:您好|你好|好)(?=[，,、：:！!。\s]|$))?\s*[，,、：:！!。]*\s*/;  // 「总」默认算称谓，后面接「有 是 会 裁 经…」才是正文（ChatGPT r2：「{姓名}总有好运」；回归 R161 P2-9：「{姓名}总新年快乐」的「总」要去掉）；「您好运连连」的「您好」不算问候（P3-10）
+// 跟在 {姓名} 后面的称谓（回归 R161 P2-11 / P3-21）：先生、女士、小姐、夫人、太太（含「先生／女士」「先生或女士」「女士、先生」这类连写）；
+// 职务（会长 律师 医生 教授 博士 会计师 老板 总裁 总经理 董事长 主任 经理）；总（后面不接 有 是 会…）；老师（后面不接 们 傅 有 是…）
+const G = '(?:先生|女士|小姐|夫人|太太)';
+const TITLE_AFTER = `(?:${G}(?:\\s*[\\/／、或和及与]?\\s*${G})?(?!们)|(?:会长|會長|律师|律師|医生|醫生|教授|博士|会计师|會計師|老板|总裁|總裁|总经理|總經理|董事长|董事長|主任|经理|經理)(?!们)|(?:总|總)(?![有是会能要在算归之裁经监部们])|老师(?![们傅有是会能要在算]))`;
+const TAIL_SAL = new RegExp(`^\\s*${TITLE_AFTER}?\\s*[，,、：:！!。]?\\s*(?:(?:您好|你好|好)(?=[，,、：:！!。\\s]|$))?\\s*[，,、：:！!。]*\\s*`);
 
 /**
  * 正文去掉手写的称呼，留下祝福（称呼由 salutationLine 另算，放在最前面）：
@@ -123,7 +127,7 @@ export function stripSalutation(body: string): string {
   const line = lines[i].trim();
   let keep: string | null = line;
   // 「{姓名}先生是我们的好朋友」：先生/女士是句子的主语，不是称呼——整行留下，换成「{姓名}是…」（发信时成「王总是…」，不出现先生女士）
-  const subj = /\{姓名\}\s*(?:先生\/女士|先生|女士)(?=[有是会能要在算])/g;
+  const subj = new RegExp(`\\{姓名\\}\\s*${G}(?:\\s*[\\/／、或和及与]?\\s*${G})?(?=[有是会能要在算])`, 'g');
   if (subj.test(line)) return [...lines.slice(0, i), line.replace(subj, '{姓名}'), ...lines.slice(i + 1)].join('\n');
   const at = line.indexOf('{姓名}');
   if (at >= 0) {
@@ -140,7 +144,7 @@ export function stripSalutation(body: string): string {
 export function fillName(body: string, name: string | null | undefined, title?: string | null): string {
   // 回归 R161 P2-10：{姓名} 后面跟的 先生 / 女士 / 老师 / 总 先去掉（称呼里已经有「总」或职务了），再换名字；例外和 TAIL_SAL 一样
   return body
-    .replace(/\{姓名\}\s*(?:先生\/女士|(?:总|總)(?![有是会能要在算归之裁经监部们])|(?:先生|女士|老师)(?![们傅有是会能要在算]))/g, '{姓名}')
+    .replace(new RegExp(`\\{姓名\\}\\s*${TITLE_AFTER}`, 'g'), '{姓名}')
     .split('{姓名}')
     .join(salutationCore(name, title));
 }
