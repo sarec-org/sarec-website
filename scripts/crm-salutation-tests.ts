@@ -126,4 +126,16 @@ assert.equal(mail('致{姓名}：\nX'), 'X');
 assert.equal(mail('Hi {姓名},\nX'), 'X');
 ok('「各位会员：您好！」这类问候行去掉，不出两行称呼；「您好运连连」不当问候；「致{姓名}：」「Hi {姓名},」「尊敬的 {姓名} 总」整段去掉');
 
+// ChatGPT 东哥视角 r1：问候行里的祝福不能丢
+assert.equal(stripSalutation('新年快乐，您好！\n万事如意'), '新年快乐\n万事如意');
+assert.equal(stripSalutation('Happy New Year 您好'), 'Happy New Year');
+assert.equal(stripSalutation('恭贺新禧，您好：'), '恭贺新禧');
+assert.equal(stripSalutation('春节快乐您好'), '春节快乐');
+assert.equal(stripSalutation('新年快乐大家好'), '新年快乐');
+assert.equal(stripSalutation('愿您好'), '愿您好');
+assert.equal(stripSalutation('希望您好'), '希望您好');
+assert.equal(stripSalutation('各位会员：您好！\n新年快乐'), '新年快乐');
+assert.equal(stripSalutation('您好！\n新年快乐'), '新年快乐');
+ok('「新年快乐，您好！」只去掉「您好」，祝福留下；「愿您好」「希望您好」不动；「各位会员：您好！」整行去掉');
+
 console.log(`\n全部通过：${n} 组`);

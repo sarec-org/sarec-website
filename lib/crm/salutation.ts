@@ -64,8 +64,20 @@ export function salutationLine(name: string | null | undefined, title?: string |
   return `尊敬的${gap(core)}${core}：您好！`;
 }
 
-// 只有「您好」那种问候才算称呼行（「您好：」「各位朋友，您好！」）；带「祝」的是祝福（「祝您好运连连」「祝您好！」），不算（回归 R161 P2-1 / P3-9）
-const PURE_GREETING = /^(?!.*祝)(?:[^。！!？?]{0,30}?[，,：:、\s]*)?(?:您好|大家好)[，,：:！!。]?$/;  // 「各位会员：您好！」「尊敬的各位会员您好！」也算（回归 R161 P2-4）
+// 问候行（ChatGPT 东哥视角 r1 / 回归 R161 P3-12）：行尾是「您好 / 大家好」才看；前面那段是称呼对象（各位会员、朋友们、女士们先生们…）就整行去掉，
+// 是祝福（「新年快乐，您好！」「Happy New Year 您好」）就只去掉「您好」、祝福留下；「祝您好」「愿您好」是祝福本身，整行不动
+const GREET_TAIL = /^(.*?)([，,：:、\s]*)(?:您好|大家好)[，,：:！!。]?$/;
+const ADDRESSEE = /^(?:尊敬的|亲爱的|敬爱的)?\s*(?:各位.{0,20}|.{0,20}(?:们|各位|会员|朋友|同仁|同事|家人|嘉宾|伙伴|先生|女士))$/;
+/** 问候行处理：null = 整行是问候，去掉；字符串 = 去掉「您好」后留下的祝福；undefined = 不是问候行，原样 */
+function greeting(line: string): string | null | undefined {
+  const m = GREET_TAIL.exec(line);
+  if (!m) return undefined;
+  const pre = m[1].trim();
+  if (!m[2] && /[祝愿望盼]$/.test(pre)) return undefined; // 「祝您好」「愿您好」
+  if (!pre) return null;
+  if (Array.from(pre).length <= 30 && ADDRESSEE.test(pre)) return null;
+  return pre;
+}
 // {姓名} 前面只许是称呼用语，后面紧跟的「总 / 先生 / 女士」「：您好！」都算称呼的一部分（回归 R161 P2-3）
 const HEAD_OK = /^\s*(?:尊敬的|亲爱的|敬爱的|致|Dear|Hi|Hello|To)?\s*$/i;
 const TAIL_SAL = /^\s*(?:总|總|先生\/女士|先生|女士|老师)?\s*[，,、：:！!。]?\s*(?:(?:您好|你好)(?=[，,、：:！!。\s]|$))?\s*[，,、：:！!。]*\s*/;  // 「您好运连连」的「您好」不算问候（P3-10）
@@ -85,7 +97,10 @@ export function stripSalutation(body: string): string {
   const at = line.indexOf('{姓名}');
   if (at >= 0) {
     if (HEAD_OK.test(line.slice(0, at))) keep = line.slice(at + 4).replace(TAIL_SAL, '').trim() || null;
-  } else if (PURE_GREETING.test(line)) keep = null;
+  } else {
+    const g = greeting(line);
+    if (g !== undefined) keep = g;
+  }
   if (keep === line) return body;
   return [...lines.slice(0, i), ...(keep ? [keep] : []), ...lines.slice(i + 1)].join('\n');
 }
