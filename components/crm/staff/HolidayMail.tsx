@@ -19,7 +19,7 @@ type Fest = {
 };
 type Quota = { leftToday: number | null; leftMonth: number | null; daily: number; monthly: number };
 export type Data = {
-  today: string; live: boolean; quota: Quota; recipients: number; selected: string | null; festivals: Fest[];
+  today: string; live: boolean; quota: Quota; recipients: number; salutes?: { name: string; title: string | null; line: string; kind: string }[]; selected: string | null; festivals: Fest[];
   preview: { key: string; subject: string; html: string } | null; me: string; sendHour: number;
 };
 type Msg = { ok: boolean; text: string } | null;
@@ -114,6 +114,21 @@ export function HolidayMail({ initial }: { initial?: Data } = {}) {
               </div>
             )}
             <p className={styles.small} style={{ margin: '0 0 8px' }}>收件人 {d.recipients} 人 · 发送时间：{f.next ?? '（日期表里没有以后的日期）'} 洛杉矶时间 {d.sendHour}:00</p>
+            {/* 每位收件人的称呼（指令 196-5）：发之前扫一眼 */}
+            {!!d.salutes?.length && (
+              <details style={{ margin: '0 0 12px' }}>
+                <summary className={styles.small} style={{ cursor: 'pointer', fontWeight: 700 }}>看每位收件人的称呼（{d.salutes.length} 人）</summary>
+                <p className={styles.small} style={{ margin: '6px 0' }}>中文名只用姓，称「总」；名片职务栏写的是会长、律师、医生、教授、博士、会计师的，称职务；英文名、分不清姓的用全名；没有名字的称「朋友」。</p>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  {d.salutes.map((x, i) => (
+                    <div key={i} className={styles.small} style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 10px', padding: '6px 0', borderBottom: '1px solid rgba(201,165,104,0.2)' }}>
+                      <span style={{ fontWeight: 700 }}>{x.line}</span>
+                      <span>{x.name}{x.title ? ` · 名片职务：${x.title}` : ''} · {x.kind}</span>
+                    </div>
+                  ))}
+                </div>
+              </details>
+            )}
             <div className={styles.btnRow} style={{ marginBottom: 12 }}>
               <button className={`${styles.btn} ${f.on ? styles.btnGhost : ''}`} disabled={!!busy} onClick={() => post({ action: 'switch', key: f.key, on: !f.on }, 'sw' + f.key)}>{f.on ? `关掉「${f.name}」` : `打开「${f.name}」`}</button>
             </div>
@@ -123,7 +138,7 @@ export function HolidayMail({ initial }: { initial?: Data } = {}) {
             ) : (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>
                 <div style={{ flex: '1 1 320px', minWidth: 0 }}>
-                  <p className={styles.label}>邮件预览（称呼用您自己的名字；没有名字的人显示「您好，」）</p>
+                  <p className={styles.label}>邮件预览（称呼按您自己的名字和名片职务算；每个人按各自的名字算，见上面「看每位收件人的称呼」）</p>
                   <p className={styles.small} style={{ margin: '0 0 6px' }}>标题：{d.preview?.key === f.key ? d.preview.subject : f.subject}</p>
                   {d.preview?.key === f.key && (
                     <iframe title="邮件预览" srcDoc={d.preview.html} style={{ width: '100%', height: 760, border: '1px solid #E6E0D4', borderRadius: 8, background: '#F4F1EA' }} />
@@ -132,7 +147,7 @@ export function HolidayMail({ initial }: { initial?: Data } = {}) {
                 <div style={{ flex: '1 1 300px', minWidth: 0 }}>
                   <label className={styles.label} htmlFor="hm-subject">邮件标题（最多 40 字）</label>
                   <input id="hm-subject" className={styles.input} value={subject} maxLength={40} onChange={(e) => setSubject(e.target.value)} />
-                  <label className={styles.label} htmlFor="hm-body">正文（第一行是称呼，{'{姓名}'} 会换成对方的名字；下面两三句祝福，最多 400 字）</label>
+                  <label className={styles.label} htmlFor="hm-body">正文（第一行是称呼，发信时自动换成「尊敬的王总：您好！」这种；下面两三句祝福，最多 400 字）</label>
                   <textarea id="hm-body" className={styles.textarea} rows={7} value={bodyText} maxLength={400} onChange={(e) => setBodyText(e.target.value)} />
                   <p className={styles.small}>不能写报名、价格、付款和链接，保存时会检查。{f.custom ? '现在用的是改过的文字。' : '现在用的是默认文字。'}</p>
                   <div className={styles.btnRow}>

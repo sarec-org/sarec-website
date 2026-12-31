@@ -5,7 +5,7 @@
  *    定时任务 /api/cron/holiday-mail 在 UTC 16:00 和 17:00 各跑一次（夏令时 16:00 = 9 点，冬令时 17:00 = 9 点），
  *    只有洛杉矶本地时间正好是 9 点的那一次才干活，另一次直接返回。
  * 2. 发什么：这个节日的祝福图（商会公司版：商会徽章 ＋「中美房地产商会 敬贺」，和小程序祝福图同一个出图函数）
- *    ＋ 称呼（{姓名}，没有名字用「您好，」）＋ 两三句祝福。页脚照邮件通讯：一键退订 ＋ 商会地址。不放广告、活动、价格、付款。
+ *    ＋ 称呼（指令 196：lib/crm/salutation.ts，「尊敬的王总：您好！」，没有名字用「尊敬的朋友：您好！」）＋ 两三句祝福。页脚照邮件通讯：一键退订 ＋ 商会地址。不放广告、活动、价格、付款。
  * 3. 发给谁：邮件通讯的全部收件人（audience({audience:'all'})：验证过的邮箱，退订 / 投诉 / 退信 / 审核账号 / 占位档案都不发）。
  * 4. 闸门：
  *    - 总开关 crm_settings.holiday_mail_live（没有这一行 = 关）。不看 notify_live。总开关关着，除了「先发给我自己看一封」，一封都不发。
@@ -24,6 +24,7 @@ import { getSetting, setSetting } from './orders';
 import { audit } from './staff';
 import { ORG_ADDRESS_DEFAULT, audience, bodyHtml, bodyText, listUnsubHeaders, mailBase, personalize, quotaAlert, quotaState, unsubUrl, type Recipient } from './newsletter';
 import { TZ, laToday } from '@/lib/org/festivals';
+import { fillName, salutationCore, salutationLine, stripSalutation } from './salutation';
 
 export const ORG_NAME = '中美房地产商会';
 export const ORG_SIGN = '中美房地产商会 敬贺';
@@ -134,15 +135,13 @@ export const imageUrl = (t: Pick<Tpl, 'id' | 'version'>) => `${mailBase()}/api/v
 // ── 邮件内容 ─────────────────────────────────────────────────────────
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 export type MailParts = { subject: string; body: string; festName: string; image: string; address: string };
-type Who = Pick<Recipient, 'name' | 'email'>;
+type Who = Pick<Recipient, 'name' | 'email'> & { title?: string | null };
 
 /** 一封邮件：称呼（第一行）→ 祝福图 → 祝福语；页脚一键退订 ＋ 商会地址。preview：退订链接用 #（后台预览） */
 export function renderHolidayMail(p: MailParts, r: Who, opts: { test?: boolean; preview?: boolean } = {}) {
-  const text = personalize(p.body, { name: r.name, company: null, lastEvent: null }, 'body');
-  const lines = text.split('\n');
-  const i = lines.findIndex((l) => l.trim() !== '');
-  const salutation = i >= 0 ? lines[i].trim() : '您好，';
-  const rest = lines.slice(i + 1).join('\n').trim();
+  // 称呼（指令 196）：按规则算一行称呼放最前面；正文里手写的称呼（带 {姓名} 或短「您好」行）去掉，祝福原文留下（回归 R161 P2-1）
+  const salutation = salutationLine(r.name, r.title);
+  const rest = personalize(fillName(stripSalutation(p.body), r.name, r.title), { name: r.name, company: null, lastEvent: null }, 'body').trim();
   const unsub = opts.preview ? '#' : unsubUrl(r.email);
   const subject = (opts.test ? '【测试】' : '') + p.subject;
   const html = `<!doctype html><html><body style="margin:0;background:#F4F1EA;font-family:-apple-system,'PingFang SC','Helvetica Neue',Arial,sans-serif;color:#1F2A36">
@@ -158,6 +157,17 @@ ${esc(p.address)}
 </div></div></body></html>`;
   const plain = `${opts.test ? '【测试邮件】只发给您自己。\n\n' : ''}${salutation}\n\n${bodyText(rest)}\n\n（祝福图：${p.image}）\n\n——\n您收到这封邮件，是因为您在中美房地产商会注册并验证了这个邮箱。\n一键退订：${unsub}\n${p.address}`;
   return { subject, html, text: plain };
+}
+
+/** 名片「职务」栏（指令 196：只认职务栏；名片隐藏了的不算） */
+export async function titlesFor(contactIds: string[]): Promise<Map<string, string>> {
+  const ids = Array.from(new Set(contactIds.filter(Boolean)));
+  if (!ids.length) return new Map();
+  const { rows } = await getPool().query<{ contact_id: string; title: string | null }>(
+    `SELECT contact_id, title FROM member_cards WHERE contact_id = ANY($1::uuid[]) AND hidden_at IS NULL`,
+    [ids]
+  );
+  return new Map(rows.filter((r) => r.title?.trim()).map((r) => [r.contact_id, r.title!.trim()]));
 }
 
 // ── 发送（测试里可以换成假的）────────────────────────────────────────
@@ -285,6 +295,7 @@ export async function runHolidayMail(now: Date = new Date()): Promise<RunResult>
     mine.push(...rows);
   }
   const t = await textFor(f.key, f.name);
+  const titles = await titlesFor(todo.map((r) => r.contactId));
   const parts: MailParts = { subject: t.subject, body: t.body, festName: f.name, image: imageUrl(tpl), address: await address() };
   let sent = 0;
   let failed = 0;
@@ -297,7 +308,8 @@ export async function runHolidayMail(now: Date = new Date()): Promise<RunResult>
     const go = rows.filter((r) => !skip.has(r.email));
     if (!go.length) continue;
     const mails = go.map((r) => {
-      const m = renderHolidayMail(parts, { email: r.email, name: by.get(r.email)?.name ?? null });
+      const who = by.get(r.email);
+      const m = renderHolidayMail(parts, { email: r.email, name: who?.name ?? null, title: who ? titles.get(who.contactId) ?? null : null });
       return { to: r.email, subject: m.subject, html: m.html, text: m.text, headers: listUnsubHeaders(r.email), tags: [{ name: 'holiday', value: `${f.key}-${year}` }] };
     });
     const res = await transport.batch(mails);
@@ -332,6 +344,11 @@ async function myName(s: Staff): Promise<string | null> {
   const { rows } = await getPool().query<{ name: string | null }>(`SELECT name FROM contacts WHERE id = $1`, [s.contactId]);
   const n = rows[0]?.name?.trim();
   return n && n !== '微信用户' ? n : null;
+}
+/** 预览 / 发给自己：和正式发信同一套称呼规则（名字 ＋ 名片职务） */
+async function me(s: Staff): Promise<{ name: string | null; title: string | null }> {
+  const [name, titles] = await Promise.all([myName(s), titlesFor([s.contactId])]);
+  return { name, title: titles.get(s.contactId) ?? null };
 }
 
 /** 后台页：总开关、额度、收件人数，每个节日（下一次日期、开关、文字、祝福图、上次测试、上次发送的结果和送达 / 退信统计）；key 那个节日带一封预览 */
@@ -370,10 +387,20 @@ export async function holidayMailOverview(s: Staff, key?: string | null) {
   const pick = (key && list.find((x) => x.key === key)) || upcoming.find((x) => x.on) || upcoming[0] || null;
   let preview: { key: string; subject: string; html: string } | null = null;
   if (pick?.image) {
-    const m = renderHolidayMail({ subject: pick.subject, body: pick.body, festName: pick.name, image: pick.image, address: await address() }, { email: s.email, name: await myName(s) }, { preview: true });
+    const m = renderHolidayMail({ subject: pick.subject, body: pick.body, festName: pick.name, image: pick.image, address: await address() }, { email: s.email, ...(await me(s)) }, { preview: true });
     preview = { key: pick.key, subject: m.subject, html: m.html };
   }
-  return { today, live, quota, recipients: all.length, selected: pick?.key ?? null, festivals: list, preview, me: mask(s.email), sendHour: SEND_HOUR };
+  // 每位收件人的最终称呼（指令 196-5：东哥出发前扫一眼；和正式发信同一个函数；不显示邮箱）
+  const titles = await titlesFor(all.map((r) => r.contactId));
+  const salutes = all
+    .map((r) => {
+      const title = titles.get(r.contactId) ?? null;
+      const core = salutationCore(r.name, title);
+      const kind = core === '朋友' ? '没有名字' : core === (r.name ?? '').replace(/\s+/g, ' ').trim() ? '用全名' : /[总總]$/.test(core) ? '姓＋总' : '姓＋职务';
+      return { name: r.name ?? '（没有名字）', title, line: salutationLine(r.name, title), kind };
+    })
+    .sort((a, b) => a.kind.localeCompare(b.kind, 'zh') || a.name.localeCompare(b.name, 'zh'));
+  return { today, live, quota, recipients: all.length, salutes, selected: pick?.key ?? null, festivals: list, preview, me: mask(s.email), sendHour: SEND_HOUR };
 }
 
 /** 后台动作：总开关 / 某个节日开关 / 改文字（都空 = 恢复默认）/ 先发给我自己看一封 */
@@ -411,7 +438,7 @@ export async function holidayMailAction(s: Staff, b: Record<string, unknown>) {
     if (Array.from(body).length > BODY_MAX) throw new CrmError('bad_request', `正文最多 ${BODY_MAX} 个字（两三句祝福就够了）`);
     const bad = promoWord(subject) ?? promoWord(body);
     if (bad) throw new CrmError('bad_request', `祝福邮件里不放报名、价格、付款和链接：请去掉「${bad}」`);
-    if (/\{(公司|上次参加的活动)\}/.test(subject + body) || subject.includes('{姓名}')) throw new CrmError('bad_request', '只有正文能用 {姓名}（没有名字的人显示「您好，」），标题不能用变量');
+    if (/\{(公司|上次参加的活动)\}/.test(subject + body) || subject.includes('{姓名}')) throw new CrmError('bad_request', '只有正文能用 {姓名}（第一行称呼会自动换成「尊敬的王总：您好！」这种），标题不能用变量');
     await patchSetting(K.text, key, { subject, body }, s.name);
     await audit(pool, s, 'holiday_mail_text', 'festival', key, { after: { subject, body } });
     return { message: `「${f.name}」的文字已保存，建议再「先发给我自己看一封」` };
@@ -427,7 +454,7 @@ async function sendHolidayTest(s: Staff, f: { key: string; name: string; greet_c
   const tpl = await templateFor(f.key, f.greet_category_key);
   if (!tpl) throw new CrmError('bad_request', `「${f.name}」还没有上架的祝福图，请先在「海报模板」上架一张`);
   const t = await textFor(f.key, f.name);
-  const m = renderHolidayMail({ subject: t.subject, body: t.body, festName: f.name, image: imageUrl(tpl), address: await address() }, { email: to, name: await myName(s) }, { test: true });
+  const m = renderHolidayMail({ subject: t.subject, body: t.body, festName: f.name, image: imageUrl(tpl), address: await address() }, { email: to, ...(await me(s)) }, { test: true });
   const res = await transport.one({ to, subject: m.subject, html: m.html, text: m.text, headers: listUnsubHeaders(to) });
   if (res.error) throw new CrmError('send_failed', `测试邮件没发出去：${res.error}`);
   await patchSetting(K.tests, f.key, { at: new Date().toISOString(), to: mask(to) }, s.name);
